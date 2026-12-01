@@ -1,3 +1,4 @@
+import { usePageVisibility } from '../context/PageVisibility';
 /**
  * ============================================================================
  * FILE: frontend/src/pages/TrackTrace.tsx
@@ -75,13 +76,8 @@ export default function TrackTrace() {
   const defaultRecallLot = isPharma ? 'LOT-API-CRUDE-04' : 'EN8-260901';
   const { tab } = useParams<{ tab?: string }>();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'genealogy' | 'products' | 'batches' | 'trace' | 'events' | 'shipments' | 'recall'>('dashboard');
-
-  useEffect(() => {
-    if (tab && ['dashboard', 'genealogy', 'products', 'batches', 'trace', 'events', 'shipments', 'recall'].includes(tab)) {
-      setActiveTab(tab as any);
-    }
-  }, [tab]);
+  const { canOpen } = usePageVisibility();
+  const activeTab = tab || 'dashboard';
 
   /**
    * Switches the active track & trace view tab and updates the React Router URL.
@@ -91,7 +87,7 @@ export default function TrackTrace() {
    * @returns {void}
    */
   const handleTabChange = (targetTab: 'dashboard' | 'genealogy' | 'products' | 'batches' | 'trace' | 'events' | 'shipments' | 'recall') => {
-    setActiveTab(targetTab);
+    if (!canOpen(`/trace/${targetTab}`)) return;
     navigate(`/trace/${targetTab}`);
   };
   
@@ -300,7 +296,7 @@ export default function TrackTrace() {
       {/* ========================================================================= */}
       <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#142A45]/70">
         <div className="bg-slate-100 dark:bg-[#102237] p-1.5 rounded-xl border-2 border-[#174A7C]/25 dark:border-[#174A7C]/35 flex flex-wrap items-center gap-1.5 shadow-inner">
-          <button
+          {canOpen('/trace/dashboard') && <button
             type="button"
             onClick={() => handleTabChange('dashboard')}
             className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
@@ -311,9 +307,9 @@ export default function TrackTrace() {
           >
             <LayoutDashboard size={15} className={activeTab === 'dashboard' ? 'text-white dark:text-[#F5A623]' : 'text-slate-500 dark:text-slate-400'} />
             <span>Trace Dashboard</span>
-          </button>
+          </button>}
 
-          <button
+          {canOpen('/trace/genealogy') && <button
             type="button"
             onClick={() => handleTabChange('genealogy')}
             className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
@@ -330,9 +326,9 @@ export default function TrackTrace() {
             }`}>
               5W1H Dossier
             </span>
-          </button>
+          </button>}
 
-          <button
+          {canOpen('/trace/products') && <button
             type="button"
             onClick={() => handleTabChange('products')}
             className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
@@ -350,9 +346,9 @@ export default function TrackTrace() {
             }`}>
               {stats.products}
             </span>
-          </button>
+          </button>}
 
-          <button
+          {canOpen('/trace/batches') && <button
             type="button"
             onClick={() => handleTabChange('batches')}
             className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
@@ -370,9 +366,9 @@ export default function TrackTrace() {
             }`}>
               {stats.batches}
             </span>
-          </button>
+          </button>}
 
-          <button
+          {canOpen('/trace/trace') && <button
             type="button"
             onClick={() => handleTabChange('trace')}
             className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
@@ -383,9 +379,9 @@ export default function TrackTrace() {
           >
             <Search size={15} className={activeTab === 'trace' ? 'text-white dark:text-[#F5A623]' : 'text-slate-500 dark:text-slate-400'} />
             <span>Genealogy Trace</span>
-          </button>
+          </button>}
 
-          <button
+          {canOpen('/trace/events') && <button
             type="button"
             onClick={() => handleTabChange('events')}
             className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
@@ -396,9 +392,9 @@ export default function TrackTrace() {
           >
             <History size={15} className={activeTab === 'events' ? 'text-white dark:text-[#F5A623]' : 'text-slate-500 dark:text-slate-400'} />
             <span>Milestone Events</span>
-          </button>
+          </button>}
 
-          <button
+          {canOpen('/trace/shipments') && <button
             type="button"
             onClick={() => handleTabChange('shipments')}
             className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
@@ -416,9 +412,9 @@ export default function TrackTrace() {
             }`}>
               {stats.shipments}
             </span>
-          </button>
+          </button>}
 
-          <button
+          {canOpen('/trace/recall') && <button
             type="button"
             onClick={() => handleTabChange('recall')}
             className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
@@ -429,7 +425,7 @@ export default function TrackTrace() {
           >
             <RotateCcw size={15} className={activeTab === 'recall' ? 'text-white dark:text-[#F5A623]' : 'text-slate-500 dark:text-slate-400'} />
             <span>Recall Simulator</span>
-          </button>
+          </button>}
         </div>
       </div>
       
@@ -567,7 +563,7 @@ export default function TrackTrace() {
               <div className="bg-white dark:bg-slate-800 border-2 border-[#174A7C]/25 dark:border-[#174A7C]/35 rounded-xl p-3 shadow-sm flex flex-col justify-between">
                 <div className="flex justify-between items-center mb-2">
                   <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-widest text-left">Recent Milestone Events</h3>
-                  <button onClick={() => setActiveTab('events')} className="text-xs text-blue-500 hover:underline font-semibold">View All</button>
+                  {canOpen('/trace/events') && <button onClick={() => handleTabChange('events')} className="text-xs text-blue-500 hover:underline font-semibold">View All</button>}
                 </div>
                 
                 <div className="space-y-1.5 text-left overflow-y-auto max-h-[160px] pr-1">
@@ -1143,14 +1139,14 @@ export default function TrackTrace() {
                 >
                   Run Standard Recall Analysis
                 </button>
-                <button
+                {canOpen('/trace/genealogy') && <button
                   type="button"
                   onClick={() => handleTabChange('genealogy')}
                   className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold rounded-lg shadow-sm cursor-pointer transition flex items-center gap-1.5"
                 >
                   <Layers3 size={13} />
                   <span>5W1H Blast Radius Dossier</span>
-                </button>
+                </button>}
               </div>
             </div>
 

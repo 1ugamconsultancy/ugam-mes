@@ -50,6 +50,7 @@ import {
   ChevronUp
 } from 'lucide-react';
 import { getApiUrl } from '../config';
+import PlantPageVisibility from '../components/PlantPageVisibility';
 import { PRESET_THEMES, PresetTheme, ThemeColors, applyThemeToDOM } from '../utils/themeEngine';
 
 /**
@@ -1289,6 +1290,7 @@ export default function SuperAdminSettings() {
                 </div>
 
                 {/* =================================================================== */}
+                <PlantPageVisibility key={selectedOrgId} plants={selectedOrgPlants} />
                 {/* ACCORDION 3: PLANT BRAND & LIVE CSS THEME STUDIO                    */}
                 {/* =================================================================== */}
                 <div className="border-2 border-[#174A7C]/25 dark:border-[#174A7C]/35 rounded-xl overflow-hidden bg-slate-50/50 dark:bg-[#102237]/40 transition">

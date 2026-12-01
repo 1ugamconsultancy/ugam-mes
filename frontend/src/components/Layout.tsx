@@ -4,6 +4,7 @@ import { useShopfloorStore } from '../context/shopfloorStore';
 import logoImg from '../logo.png';
 import UgamAIChatbot from './UgamAIChatbot';
 import ToastContainer from './ToastContainer';
+import { usePageVisibility } from '../context/PageVisibility';
 import {
   LayoutDashboard,
   MonitorPlay,
@@ -78,6 +79,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   }, [showNotifications]);
 
   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+  const { canOpen } = usePageVisibility();
 
   interface NavItem {
     path: string;
@@ -92,7 +94,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     items?: NavItem[];
   }
 
-  const navGroups: NavGroup[] = isSuperAdmin
+  const allNavGroups: NavGroup[] = isSuperAdmin
     ? [
         {
           title: 'Enterprise Governance',
@@ -169,9 +171,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         }
       ];
 
+  const navGroups = allNavGroups.map(group => ({ ...group,
+    items: group.items?.filter(item => canOpen(item.path)),
+  })).filter(group => group.directPath ? canOpen(group.directPath) : Boolean(group.items?.length));
+
   // Helper to determine the group containing current active route
   const getActiveGroupTitle = (pathname: string) => {
-    const matched = navGroups.find(g =>
+    const matched = allNavGroups.find(g =>
       g.directPath
         ? pathname === g.directPath
         : g.items?.some(item =>
@@ -701,7 +707,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 )}
               </div>
               <div className="flex items-center gap-2">
-                {selectedAlertForModal.link && (
+                {selectedAlertForModal.link && canOpen(selectedAlertForModal.link) && (
                   <button
                     type="button"
                     onClick={() => {

@@ -1,3 +1,4 @@
+import { usePageVisibility } from '../context/PageVisibility';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import ugamSymbolImg from '../assets/ugam-logo-symbol.png';
@@ -40,6 +41,7 @@ import {
 export default function Help() {
   const { tab } = useParams<{ tab?: string }>();
   const navigate = useNavigate();
+  const { canOpen } = usePageVisibility();
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   const copyToClipboard = (text: string, field: string) => {
@@ -612,7 +614,7 @@ export default function Help() {
 
         {/* Quick Topic Switcher Pills */}
         <div className="flex flex-wrap items-center gap-1.5 pt-1 sm:pt-0">
-          {sections.map((sec) => {
+          {sections.filter(sec => canOpen(`/help/${sec.id}`)).map((sec) => {
             const isSelected = sec.id === currentTab;
             return (
               <button

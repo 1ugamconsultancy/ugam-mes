@@ -1,3 +1,4 @@
+import { usePageVisibility } from '../context/PageVisibility';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useShopfloorStore } from '../context/shopfloorStore';
@@ -28,7 +29,7 @@ interface ChatMessage {
   text: string;
   timestamp: string;
   type?: 'daily-briefing' | 'calibration-alert' | 'gmp-advice' | 'general';
-  actions?: { label: string; action: () => void }[];
+  actions?: { label: string; action: () => void; path: string }[];
 }
 
 interface CalibrationAlert {
@@ -126,6 +127,7 @@ const DEFAULT_CALIBRATION_ALERTS: CalibrationAlert[] = [
 
 function DemoAssistant() {
   const navigate = useNavigate();
+  const { canOpen } = usePageVisibility();
   const { token } = useShopfloorStore();
 
   // State: Minimized vs Expanded
@@ -248,6 +250,7 @@ function DemoAssistant() {
       actions: [
         {
           label: 'Inspect Overdue Equipment',
+          path: '/equipment?tab=calibrations',
           action: () => {
             navigate('/equipment?tab=calibrations');
             setIsOpen(false);
@@ -255,6 +258,7 @@ function DemoAssistant() {
         },
         {
           label: 'View GMP Compliance Logs',
+          path: '/compliance',
           action: () => {
             navigate('/compliance');
             setIsOpen(false);
@@ -341,7 +345,7 @@ function DemoAssistant() {
 
   // 6. Expert AI Response Generator
   const generateExpertResponse = useCallback(
-    (userQuery: string): { reply: string; actions?: { label: string; action: () => void }[] } => {
+    (userQuery: string): { reply: string; actions?: { label: string; action: () => void; path: string }[] } => {
       const q = userQuery.toLowerCase();
 
       // Check Calibration Query
@@ -371,6 +375,7 @@ function DemoAssistant() {
           actions: [
             {
               label: 'Open Calibration Manager',
+              path: '/equipment?tab=calibrations',
               action: () => {
                 navigate('/equipment?tab=calibrations');
                 setIsOpen(false);
@@ -393,6 +398,7 @@ function DemoAssistant() {
           actions: [
             {
               label: 'Inspect CNC-01 Asset Profile',
+              path: '/equipment?code=CNC-01',
               action: () => {
                 navigate('/equipment?code=CNC-01');
                 setIsOpen(false);
@@ -413,6 +419,7 @@ function DemoAssistant() {
           actions: [
             {
               label: 'Log HT-01 Calibration',
+              path: '/equipment?tab=calibrations&machine=HT-01',
               action: () => {
                 navigate('/equipment?tab=calibrations&machine=HT-01');
                 setIsOpen(false);
@@ -433,6 +440,7 @@ function DemoAssistant() {
           actions: [
             {
               label: 'Review Plant Compliance Dashboard',
+              path: '/compliance',
               action: () => {
                 navigate('/compliance');
                 setIsOpen(false);
@@ -456,6 +464,7 @@ function DemoAssistant() {
           actions: [
             {
               label: 'Go to Recipes & BOM Catalog',
+              path: '/recipes',
               action: () => {
                 navigate('/recipes');
                 setIsOpen(false);
@@ -708,7 +717,7 @@ function DemoAssistant() {
               <div className="mt-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs space-y-1.5">
                 <div className="flex justify-between items-center text-[10px] font-bold text-amber-600 dark:text-amber-400">
                   <span>Machine Metrology Audit ({calibrationAlerts.length} Equipment Assets)</span>
-                  <button
+                  {canOpen('/equipment') && <button
                     onClick={() => {
                       navigate('/equipment?tab=calibrations');
                       setIsOpen(false);
@@ -716,7 +725,7 @@ function DemoAssistant() {
                     className="text-[10px] underline hover:text-amber-300 flex items-center gap-0.5 cursor-pointer font-bold"
                   >
                     View All <ExternalLink size={10} />
-                  </button>
+                  </button>}
                 </div>
                 <div className="max-h-24 overflow-y-auto space-y-1 mes-scrollbar pr-1">
                   {calibrationAlerts.map((cal) => (
@@ -792,7 +801,7 @@ function DemoAssistant() {
                   {/* Actions buttons attached to AI message */}
                   {msg.actions && msg.actions.length > 0 && (
                     <div className="mt-2.5 pt-2 border-t border-slate-200 dark:border-[#1F3A5C] flex flex-wrap gap-1.5">
-                      {msg.actions.map((act, aIdx) => (
+                      {msg.actions.filter(act => canOpen(act.path)).map((act, aIdx) => (
                         <button
                           key={aIdx}
                           onClick={act.action}

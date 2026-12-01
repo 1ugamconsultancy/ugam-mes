@@ -5,6 +5,7 @@ import { useWebSocket } from './hooks/useWebSocket';
 import { getWsUrl } from './config';
 import Layout from './components/Layout';
 import Login from './pages/Login';
+import { PageVisibilityProvider, PageVisibilityGate } from './context/PageVisibility';
 
 // Lazy-loaded Views for Bundle Optimization & Fast Initial Page Load
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -69,33 +70,37 @@ export default function App() {
           path="/*"
           element={
             <ProtectedRoute>
-              <Layout>
-                <Suspense fallback={<ModuleLoader />}>
-                  <Routes>
-                    <Route path="dashboard" element={<Dashboard />} />
-                    <Route path="monitoring" element={<Monitoring />} />
-                    <Route path="work-orders" element={<WorkOrders />} />
-                    <Route path="schedule" element={<Schedule />} />
-                    <Route path="operator" element={<Operator />} />
-                    <Route path="quality" element={<Quality />} />
-                    <Route path="inventory" element={<Inventory />} />
-                    <Route path="material-management" element={<MaterialManagement />} />
-                    <Route path="recipes" element={<Recipes />} />
-                    <Route path="equipment" element={<Equipment />} />
-                    <Route path="compliance" element={<Compliance />} />
-                    <Route path="validation" element={<ValidationHub />} />
-                    <Route path="reports" element={<Reports />} />
-                    <Route path="shadow-insight" element={<ShadowInsightPortal />} />
-                    <Route path="trace/:tab?" element={<TrackTrace />} />
-                    <Route path="help/:tab?" element={<Help />} />
-                    <Route path="help" element={<Help />} />
-                    <Route path="admin/:tab?" element={<AdminPanel />} />
-                    <Route path="admin" element={<AdminPanel />} />
-                    <Route path="super-admin" element={<SuperAdminRoute><SuperAdminSettings /></SuperAdminRoute>} />
-                    <Route path="*" element={<Navigate to="/dashboard" replace />} />
-                  </Routes>
-                </Suspense>
-              </Layout>
+              <PageVisibilityProvider>
+                <Layout>
+                  <PageVisibilityGate>
+                    <Suspense fallback={<ModuleLoader />}>
+                      <Routes>
+                        <Route path="dashboard" element={<Dashboard />} />
+                        <Route path="monitoring" element={<Monitoring />} />
+                        <Route path="work-orders" element={<WorkOrders />} />
+                        <Route path="schedule" element={<Schedule />} />
+                        <Route path="operator" element={<Operator />} />
+                        <Route path="quality" element={<Quality />} />
+                        <Route path="inventory" element={<Inventory />} />
+                        <Route path="material-management" element={<MaterialManagement />} />
+                        <Route path="recipes" element={<Recipes />} />
+                        <Route path="equipment" element={<Equipment />} />
+                        <Route path="compliance" element={<Compliance />} />
+                        <Route path="validation" element={<ValidationHub />} />
+                        <Route path="reports" element={<Reports />} />
+                        <Route path="shadow-insight" element={<ShadowInsightPortal />} />
+                        <Route path="trace/:tab?" element={<TrackTrace />} />
+                        <Route path="help/:tab?" element={<Help />} />
+                        <Route path="help" element={<Help />} />
+                        <Route path="admin/:tab?" element={<AdminPanel />} />
+                        <Route path="admin" element={<AdminPanel />} />
+                        <Route path="super-admin" element={<SuperAdminRoute><SuperAdminSettings /></SuperAdminRoute>} />
+                        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+                      </Routes>
+                    </Suspense>
+                  </PageVisibilityGate>
+                </Layout>
+              </PageVisibilityProvider>
             </ProtectedRoute>
           }
         />

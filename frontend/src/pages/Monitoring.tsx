@@ -1,3 +1,4 @@
+import { usePageVisibility } from '../context/PageVisibility';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useShopfloorStore } from '../context/shopfloorStore';
@@ -15,6 +16,7 @@ const getDefaultOee = (status: string, code: string) => {
 
 export default function Monitoring() {
   const navigate = useNavigate();
+  const { canOpen } = usePageVisibility();
   const { liveMachineStatuses, liveMachineOEE, liveGoodCounts, liveScrapCounts, updateLiveMachineState, token } = useShopfloorStore();
   const [selectedMachine, setSelectedMachine] = useState<string | null>(null);
   const [dbMachines, setDbMachines] = useState<any[]>([]);
@@ -80,7 +82,7 @@ export default function Monitoring() {
   };
 
   const handleCardClick = (machineCode: string) => {
-    navigate(`/equipment?code=${encodeURIComponent(machineCode)}`);
+    if (canOpen('/equipment')) navigate(`/equipment?code=${encodeURIComponent(machineCode)}`);
   };
 
   const statusColors = {
@@ -186,8 +188,8 @@ export default function Monitoring() {
             <div
               key={machine.id}
               onClick={() => handleCardClick(machine.code)}
-              title={`Click to view Equipment & Calibration records for ${machine.code}`}
-              className={`industrial-card p-3.5 cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg rounded-xl relative group ${statusColors[status]} ${
+              title={canOpen('/equipment') ? `Click to view Equipment & Calibration records for ${machine.code}` : undefined}
+              className={`industrial-card p-3.5 ${canOpen('/equipment') ? 'cursor-pointer' : ''} transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg rounded-xl relative group ${statusColors[status]} ${
                 isSelected ? 'ring-2 ring-blue-500 border-transparent shadow-blue-500/15' : 'hover:border-blue-500/50'
               }`}
             >

@@ -1,3 +1,4 @@
+import { usePageVisibility } from '../context/PageVisibility';
 /**
  * @file AdminPanel.tsx
  * @module Frontend/Pages/AdminPanel
@@ -274,15 +275,8 @@ export default function AdminPanel() {
   const { token, user } = useShopfloorStore();
   const { tab } = useParams<{ tab?: string }>();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<AdminTab>('material');
-
-  useEffect(() => {
-    if (tab && (VALID_TABS as readonly string[]).includes(tab)) {
-      setActiveTab(tab as AdminTab);
-    } else if (!tab) {
-      setActiveTab('material');
-    }
-  }, [tab]);
+  const { canOpen } = usePageVisibility();
+  const activeTab: AdminTab = (VALID_TABS as readonly string[]).includes(tab || '') ? tab as AdminTab : 'material';
 
   // =========================================================================
   // SECTION 1: NAVIGATION & TAB ROUTING CONTROLLER
@@ -295,7 +289,7 @@ export default function AdminPanel() {
    * @param {AdminTab} targetTab - Chosen administration category tab
    */
   const handleTabChange = (targetTab: AdminTab) => {
-    setActiveTab(targetTab);
+    if (!canOpen(`/admin/${targetTab}`)) return;
     navigate(`/admin/${targetTab}`);
   };
 
@@ -1514,7 +1508,7 @@ export default function AdminPanel() {
 
       {/* Interactive Segmented Button Cards / Pills Bar */}
       <div className="bg-slate-100 dark:bg-[#102237] p-1.5 rounded-xl border-2 border-[#174A7C]/25 dark:border-[#174A7C]/35 flex flex-wrap items-center gap-1.5 shadow-inner">
-        <button
+        {canOpen('/admin/material') && <button
           type="button"
           onClick={() => handleTabChange('material')}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
@@ -1525,9 +1519,9 @@ export default function AdminPanel() {
         >
           <Boxes size={15} className={activeTab === 'material' ? 'text-white dark:text-[#F5A623]' : 'text-slate-500 dark:text-slate-400'} />
           <span>Material Master</span>
-        </button>
+        </button>}
 
-        <button
+        {canOpen('/admin/equipment') && <button
           type="button"
           onClick={() => handleTabChange('equipment')}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
@@ -1545,9 +1539,9 @@ export default function AdminPanel() {
           }`}>
             {equipmentList.length}
           </span>
-        </button>
+        </button>}
 
-        <button
+        {canOpen('/admin/types-uom') && <button
           type="button"
           onClick={() => handleTabChange('types-uom')}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
@@ -1558,9 +1552,9 @@ export default function AdminPanel() {
         >
           <Sliders size={15} className={activeTab === 'types-uom' ? 'text-white dark:text-[#F5A623]' : 'text-slate-500 dark:text-slate-400'} />
           <span>Material Types & UOM</span>
-        </button>
+        </button>}
 
-        <button
+        {canOpen('/admin/users') && <button
           type="button"
           onClick={() => handleTabChange('users')}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
@@ -1578,9 +1572,9 @@ export default function AdminPanel() {
           }`}>
             {usersList.length}
           </span>
-        </button>
+        </button>}
 
-        <button
+        {canOpen('/admin/standards') && <button
           type="button"
           onClick={() => handleTabChange('standards')}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
@@ -1591,9 +1585,9 @@ export default function AdminPanel() {
         >
           <ShieldCheck size={15} className={activeTab === 'standards' ? 'text-white dark:text-[#F5A623]' : 'text-slate-500 dark:text-slate-400'} />
           <span>Standards & Serialization</span>
-        </button>
+        </button>}
 
-        <button
+        {canOpen('/admin/opc-sync') && <button
           type="button"
           onClick={() => handleTabChange('opc-sync')}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
@@ -1611,9 +1605,9 @@ export default function AdminPanel() {
           }`}>
             {opcTags.length}
           </span>
-        </button>
+        </button>}
 
-        <button
+        {canOpen('/admin/api-docs') && <button
           type="button"
           onClick={() => handleTabChange('api-docs')}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
@@ -1624,8 +1618,8 @@ export default function AdminPanel() {
         >
           <Terminal size={15} className={activeTab === 'api-docs' ? 'text-white dark:text-[#F5A623]' : 'text-slate-500 dark:text-slate-400'} />
           <span>API Integration Guide</span>
-        </button>
-        <button
+        </button>}
+        {canOpen('/admin/shifts') && <button
           type="button"
           onClick={() => handleTabChange('shifts')}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
@@ -1636,7 +1630,7 @@ export default function AdminPanel() {
         >
           <Activity size={15} className={activeTab === 'shifts' ? 'text-white dark:text-[#F5A623]' : 'text-slate-500 dark:text-slate-400'} />
           <span>Shift Settings</span>
-        </button>
+        </button>}
       </div>
 
       {/* Content Viewport */}
