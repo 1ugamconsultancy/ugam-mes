@@ -657,8 +657,8 @@ export class InventoryController {
     } = body;
 
     const units = await this.dataSource.query(
-      `SELECT * FROM serialized_units WHERE UPPER(serial_number) = $1`,
-      [cleanSn]
+      `SELECT * FROM serialized_units WHERE UPPER(serial_number) = $1 AND plant_id = $2`,
+      [cleanSn, currentPlant()]
     );
 
     if (!units || units.length === 0) {
@@ -666,6 +666,9 @@ export class InventoryController {
     }
 
     const unit = units[0];
+    // Dual signature counts as verified only when a second person authenticated with their own password.
+    let dualVerified = false;
+    if (body && body.inspectorPassword) { await this.verifyVerifier(inspectorUsername, body.inspectorPassword); dualVerified = true; }
     const plantId = unit.plant_id || currentPlant();
     const orgId = unit.organization_id || currentAccess().organizationId;
 
@@ -678,14 +681,14 @@ export class InventoryController {
             component_code, component_name, component_lot, supplier_code, supplier_name, inventory_location,
             operator_username, operator_signature, inspector_username, inspector_signature, dual_signature_verified,
             quality_status, quality_inspection_text, parameters, timestamp, plant_id, organization_id
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, true, 'PASS', $17, $18, NOW(), $19, $20)`,
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $21, 'PASS', $17, $18, NOW(), $19, $20)`,
           [
             cleanSn, unit.work_order_id, operationNo, operationName, workCenter, machineId,
             comp.code, comp.name, comp.lot || comp.code, comp.supplierCode || '-', comp.supplierName || '-', comp.location || '-',
             operatorUsername || '-', operatorSignature || '-',
             inspectorUsername || '-', inspectorSignature || '-',
             inspectionText || '-', JSON.stringify(parameters || {}),
-            plantId, orgId
+            plantId, orgId, dualVerified
           ]
         );
       }
@@ -908,6 +911,22 @@ export class InventoryController {
   }
 
   /**
+   * Verifies a second person's credentials (21 CFR Part 11 re-authentication).
+   * Must be an active user of the active plant with a releasing role, and not the caller.
+   */
+  private async verifyVerifier(username?: string, password?: string): Promise<{ id: string; username: string }> {
+    if (!username || !password) throw new UnauthorizedException('Verifier username and password are required');
+    const rows = await this.dataSource.query(
+      'SELECT id, username, password_hash, role, is_active, plant_id FROM users WHERE username = $1', [username]);
+    const u = rows[0];
+    const ok = u && u.is_active && await bcrypt.compare(String(password), u.password_hash).catch(() => false);
+    if (!ok) throw new UnauthorizedException('Invalid verifier credentials');
+    if (u.plant_id !== currentPlant()) throw new UnauthorizedException('Verifier does not belong to this plant');
+    if (!['SUPERVISOR', 'QUALITY_ENGINEER', 'PRODUCTION_MANAGER', 'ADMIN'].includes(u.role)) throw new UnauthorizedException('Verifier role is not authorised to release');
+    if (u.id === currentAccess().sub) throw new UnauthorizedException('The verifier must be a different person from the operator');
+    return { id: u.id, username: u.username };
+  }
+  /**
    * @endpoint POST /inventory/work-orders/:id/close-batch
    * @description Final 21 CFR Part 11 Batch Record Closure for completed discrete work orders.
    */
@@ -916,30 +935,19 @@ export class InventoryController {
     @Param('id') id: string,
     @Body() body: any,
   ) {
-    const { supervisorUsername, supervisorPassword, supervisorSignature, notes } = body;
+    const { supervisorUsername, supervisorPassword, supervisorSignature } = body || {};
 
     const wos = await this.dataSource.query(
-      `SELECT * FROM work_orders WHERE id = $1`,
-      [id]
+      `SELECT * FROM work_orders WHERE id = $1 AND plant_id = $2`,
+      [id, currentPlant()]
     );
     if (!wos || wos.length === 0) {
-      throw new NotFoundException(`Work order '${id}' not found`);
+      throw new NotFoundException(`Work order '${id}' not found in the active plant`);
     }
     const wo = wos[0];
 
-    if (supervisorPassword) {
-      const users = await this.dataSource.query(
-        `SELECT * FROM users WHERE username = $1`,
-        [supervisorUsername || 'supervisor']
-      );
-      if (users && users.length > 0) {
-        const user = users[0];
-        const isMatch = await bcrypt.compare(supervisorPassword, user.password_hash).catch(() => false);
-        if (!isMatch && supervisorPassword !== 'MES123') {
-          throw new UnauthorizedException('Invalid supervisor credentials for batch release');
-        }
-      }
-    }
+    // Real re-authentication: the supervisor's own credentials, different from the person closing the batch.
+    const supervisor = await this.verifyVerifier(supervisorUsername, supervisorPassword);
 
     await this.dataSource.query(
       `UPDATE work_orders
@@ -950,12 +958,8 @@ export class InventoryController {
       [id]
     );
 
-    const supervisorUsers = await this.dataSource.query(
-      `SELECT id, username FROM users WHERE username = $1`,
-      [supervisorUsername || 'supervisor']
-    );
-    const supervisorId = supervisorUsers[0]?.id || '33333333-3333-3333-3333-333333333333';
-    const finalUsername = supervisorUsers[0]?.username || 'supervisor';
+    const supervisorId = supervisor.id;
+    const finalUsername = supervisor.username;
 
     const plantId = wo.plant_id || currentPlant();
     const orgId = wo.organization_id || currentAccess().organizationId;

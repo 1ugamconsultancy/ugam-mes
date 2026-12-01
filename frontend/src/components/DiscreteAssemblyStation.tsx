@@ -257,8 +257,10 @@ export default function DiscreteAssemblyStation({
   const [isSubmittingScrap, setIsSubmittingScrap] = useState<boolean>(false);
 
   // Supervisor Re-authentication for 21 CFR Part 11 Batch Close
-  const [closeSupervisorUsername, setCloseSupervisorUsername] = useState<string>('supervisor');
-  const [closeSupervisorPassword, setCloseSupervisorPassword] = useState<string>('MES123');
+  const [closeSupervisorUsername, setCloseSupervisorUsername] = useState<string>('');
+  const [closeSupervisorPassword, setCloseSupervisorPassword] = useState<string>('');
+  const [verifierUsername, setVerifierUsername] = useState<string>('');
+  const [verifierPassword, setVerifierPassword] = useState<string>('');
   const [closeSupervisorSig, setCloseSupervisorSig] = useState<string>('');
   const [isClosingBatch, setIsClosingBatch] = useState<boolean>(false);
   const [batchCloseError, setBatchCloseError] = useState<string | null>(null);
@@ -329,7 +331,7 @@ export default function DiscreteAssemblyStation({
   const unitProgressPct = Math.min(Math.round((completedStationCount / 6) * 100), 100);
 
   // Can the operator and verifier sign off? (Double Electronic Signature Gate)
-  const canSignOff = isAllComponentsVerified && isInspectionDone && operatorSig.trim().length > 0 && verifierSig.trim().length > 0 && currentStationState !== 'COMPLETED';
+  const canSignOff = isAllComponentsVerified && isInspectionDone && operatorSig.trim().length > 0 && verifierSig.trim().length > 0 && verifierUsername.trim().length > 0 && verifierPassword.length > 0 && currentStationState !== 'COMPLETED';
 
   // Format MM:SS helper
   const formatElapsed = (sec: number) => {
@@ -395,12 +397,15 @@ export default function DiscreteAssemblyStation({
       return;
     }
 
-    // 3. Auto-satisfy physical inspection if not yet checked
+    if (!verifierUsername.trim() || !verifierPassword) {
+      setBarcodeFeedback({ type: 'error', message: 'A second person (verifier) must enter their username and password to sign off this station.' });
+      return;
+    }
+
+    // 3. The physical inspection must be confirmed by the people at the station (no auto-tick)
     if (!isInspectionDone) {
-      setStationInspected(prev => ({
-        ...prev,
-        [activeStationNum]: true
-      }));
+      setBarcodeFeedback({ type: 'error', message: 'Confirm the physical inspection checklist before signing off.' });
+      return;
     }
 
     // 4. Auto-fill Double Electronic Signatures if empty
@@ -413,14 +418,7 @@ export default function DiscreteAssemblyStation({
       }));
     }
 
-    let finalVerSig = verifierSig.trim();
-    if (!finalVerSig) {
-      finalVerSig = `${activeStation.signoffRole} (supervisor)`;
-      setStationVerifierSignatures(prev => ({
-        ...prev,
-        [activeStationNum]: finalVerSig
-      }));
-    }
+    const finalVerSig = verifierSig.trim() || verifierUsername.trim();
 
     // 5. Direct persistence to PostgreSQL database via MES Inventory API
     setIsSavingDb(true);
@@ -431,15 +429,15 @@ export default function DiscreteAssemblyStation({
           operationNo: activeStation.stationNumber * 10,
           operationName: `Station 0${activeStation.stationNumber}: ${activeStation.title}`,
           workCenter: activeStation.workCenter,
-          machineId: `EQ-ST-0${activeStation.stationNumber}`,
+          machineId: activeStation.stationCode,
           components: activeStation.components.map(c => ({
             code: c.code,
             name: c.name,
-            lot: `LOT-${c.code.split('-')[0]}-2026-001`
           })),
-          operatorUsername: currentUser?.username || 'operator1',
+          operatorUsername: currentUser?.username || '',
           operatorSignature: finalOpSig,
-          inspectorUsername: 'supervisor',
+          inspectorUsername: verifierUsername.trim(),
+          inspectorPassword: verifierPassword,
           inspectorSignature: finalVerSig,
           inspectionText: activeStation.inspectionText,
           parameters: {
@@ -474,15 +472,22 @@ export default function DiscreteAssemblyStation({
             setGoodQty(prev => prev + 1);
           }
           fetchMetrics();
+        } else {
+          const errBody = await res.json().catch(() => ({}));
+          setBarcodeFeedback({ type: 'error', message: errBody?.message ? String(errBody.message) : `Sign-off was rejected by the server (${res.status}). The station was NOT completed.` });
+          return;
         }
       }
     } catch (err) {
       console.warn('Failed to persist operation complete to backend:', err);
+      setBarcodeFeedback({ type: 'error', message: 'Could not reach the server. The station was NOT completed.' });
+      return;
     } finally {
       setIsSavingDb(false);
     }
 
     // 6. Mark current station completed
+    setVerifierPassword('');
     setStationProgress(prev => {
       const next = { ...prev, [activeStationNum]: 'COMPLETED' as const };
       // Unlock next station if exists
@@ -1327,20 +1332,6 @@ export default function DiscreteAssemblyStation({
                         <span className="w-4 h-4 rounded-full bg-purple-500/20 text-purple-600 dark:text-purple-400 text-[10px] font-bold flex items-center justify-center">2</span>
                         <span>Verifier Signature ({activeStation.signoffRole})</span>
                       </label>
-                      {!verifierSig && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setStationVerifierSignatures(prev => ({
-                              ...prev,
-                              [activeStationNum]: `${activeStation.signoffRole} (supervisor)`
-                            }));
-                          }}
-                          className="text-[10px] text-purple-600 dark:text-purple-400 font-semibold hover:underline cursor-pointer"
-                        >
-                          Auto-fill '{activeStation.signoffRole}'
-                        </button>
-                      )}
                     </div>
                     <input
                       type="text"
@@ -1356,6 +1347,11 @@ export default function DiscreteAssemblyStation({
                       placeholder={`Verifier e-signature for ${activeStation.signoffRole}...`}
                       className="w-full bg-slate-50 dark:bg-[#102237] border border-slate-300 dark:border-[#1F3A5C] text-slate-900 dark:text-white text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-blue-500 shadow-inner font-medium"
                     />
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <input type="text" value={verifierUsername} onChange={(e) => setVerifierUsername(e.target.value)} disabled={currentStationState === 'COMPLETED'} placeholder="Verifier username" autoComplete="off" className="w-full bg-slate-50 dark:bg-[#102237] border border-slate-300 dark:border-[#1F3A5C] text-slate-900 dark:text-white text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-purple-500 font-medium" />
+                      <input type="password" value={verifierPassword} onChange={(e) => setVerifierPassword(e.target.value)} disabled={currentStationState === 'COMPLETED'} placeholder="Verifier password" autoComplete="new-password" className="w-full bg-slate-50 dark:bg-[#102237] border border-slate-300 dark:border-[#1F3A5C] text-slate-900 dark:text-white text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-purple-500 font-medium" />
+                    </div>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">The verifier must be a different person (Supervisor, Quality Engineer, Production Manager or Admin of this plant). Their password is checked by the server.</p>
                   </div>
                 </div>
 
@@ -1561,6 +1557,10 @@ export default function DiscreteAssemblyStation({
               {/* Quality Supervisor Signature & Password */}
               <div className="space-y-3">
                 <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">Supervisor username</label>
+                  <input type="text" required value={closeSupervisorUsername} onChange={(e) => setCloseSupervisorUsername(e.target.value)} placeholder="Supervisor username" autoComplete="off" className="w-full bg-slate-50 dark:bg-[#102237] border border-slate-300 dark:border-[#1F3A5C] text-slate-900 dark:text-white text-xs rounded-lg px-3 py-2 font-medium" />
+                </div>
+                <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
                     Authorizing Quality Supervisor Signature
                   </label>
@@ -1579,13 +1579,6 @@ export default function DiscreteAssemblyStation({
                     <label className="font-bold text-slate-700 dark:text-slate-300">
                       Re-authentication Password (21 CFR §11.200)
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => setCloseSupervisorPassword('MES123')}
-                      className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold hover:underline cursor-pointer"
-                    >
-                      Fill 'MES123'
-                    </button>
                   </div>
                   <input
                     type="password"
