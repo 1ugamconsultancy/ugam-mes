@@ -7,6 +7,17 @@ import * as fs from 'fs';
 export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   private pool: Pool;
   private isConnected = false;
+  private pageVisibilityReady = false;
+
+  isPageVisibilityReady() { return this.pageVisibilityReady; }
+
+  async runPageVisibilityMigration() {
+    this.pageVisibilityReady = false;
+    const migrationPath = path.join(__dirname, '..', '..', 'migrations', '20261201_page_visibility.sql');
+    await this.pool.query(fs.readFileSync(migrationPath, 'utf8'));
+    this.pageVisibilityReady = true;
+    console.log('Page visibility schema ready');
+  }
 
   onModuleInit() {
     const dbUrl = process.env.DATABASE_URL;
@@ -43,6 +54,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         console.log('Successfully connected to PostgreSQL Database Server');
         try {
           await this.autoBootstrapIfEmpty();
+          await this.runPageVisibilityMigration();
           await this.runMasterDataScopingMigration();
           await this.autoEnsurePharmaPlantAndUsers();
           await this.runReportingMigration();

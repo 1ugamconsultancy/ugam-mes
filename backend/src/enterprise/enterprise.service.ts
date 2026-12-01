@@ -20,6 +20,7 @@ import { Plant } from '../plants/plants.entity';
 import { AuthService } from '../auth/auth.service';
 import { DatabaseService } from '../database/database.service';
 import { User } from '../auth/user.entity';
+import { validatePageVisibility, visibilityMap } from './page-visibility';
 
 /**
  * @class EnterpriseService
@@ -40,6 +41,35 @@ export class EnterpriseService {
     private authService: AuthService,
     private databaseService?: DatabaseService,
   ) {}
+
+  async getPageVisibility(plantId?: string) {
+    const actor = currentAccess();
+    const target = plantId ?? actor.plantId;
+    if (!target || (actor.role !== 'SUPER_ADMIN' && target !== actor.plantId)) {
+      throw new ForbiddenException('Plant access required');
+    }
+    await this.getPlantById(target);
+    const rows = await this.plantRepo.manager.query(
+      'SELECT page_key AS "pageKey", visible FROM plant_page_visibility WHERE plant_id=$1', [target],
+    );
+    return { plantId: target, pages: visibilityMap(rows) };
+  }
+
+  async updatePageVisibility(plantId: string, input: unknown) {
+    const actor = currentAccess();
+    if (actor.role !== 'SUPER_ADMIN') throw new ForbiddenException('Super administrator required');
+    const dto = validatePageVisibility(input);
+    return this.mutation(async service => {
+      await service.writablePlant(plantId);
+      await service.plantRepo.manager.query(
+        `INSERT INTO plant_page_visibility(plant_id,page_key,visible,updated_by)
+         VALUES($1,$2,$3,$4) ON CONFLICT(plant_id,page_key) DO UPDATE
+         SET visible=EXCLUDED.visible,updated_by=EXCLUDED.updated_by,updated_at=now()`,
+        [plantId, dto.pageKey, dto.visible, actor.sub],
+      );
+      return service.getPageVisibility(plantId);
+    });
+  }
 
   private rejectArchiveFields(dto: any) {
     if (Object.keys(dto).some(key => /archiv/i.test(key))) throw new BadRequestException('Use the archive/restore action');

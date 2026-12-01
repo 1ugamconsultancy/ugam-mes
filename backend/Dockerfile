@@ -19,5 +19,6 @@ COPY src/database/pharma-seed.sql ./src/database/pharma-seed.sql
 COPY src/database/pharma-seed.sql ./pharma-seed.sql
 COPY src/database/migration_master_data_plant_scoping.sql ./migration_master_data_plant_scoping.sql
 COPY src/database/migration_master_data_plant_scoping.sql ./src/database/migration_master_data_plant_scoping.sql
+COPY migrations/20261201_page_visibility.sql ./migrations/20261201_page_visibility.sql
 EXPOSE 3000
 CMD ["node", "dist/main"]

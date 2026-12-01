@@ -45,6 +45,7 @@ export class AppController {
     return {
       status: 'healthy',
       databaseOnline: this.db.isDatabaseOnline(),
+      pageVisibilityReady: this.db.isPageVisibilityReady(),
       timestamp: new Date().toISOString(),
     };
   }

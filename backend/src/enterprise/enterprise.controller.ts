@@ -9,7 +9,7 @@
  * @compliance IATF 16949:2016 Clause 7.1.3.1 (Plant, Facility, and Equipment Planning)
  */
 
-import { Controller, Get, Post, Patch, Put, Param, Body, Query, UseGuards, Request } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Put, Param, Body, Query, UseGuards, Request, ParseUUIDPipe } from '@nestjs/common';
 import { EnterpriseService } from './enterprise.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -22,6 +22,26 @@ import { Roles } from '../auth/roles.decorator';
 @Controller('enterprise')
 export class EnterpriseController {
   constructor(private readonly enterpriseService: EnterpriseService) {}
+
+  @UseGuards(AuthGuard)
+  @Get('page-visibility')
+  getMyPageVisibility() {
+    return this.enterpriseService.getPageVisibility();
+  }
+
+  @UseGuards(AuthGuard)
+  @Roles('SUPER_ADMIN')
+  @Get('plants/:id/page-visibility')
+  getPageVisibility(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.enterpriseService.getPageVisibility(id);
+  }
+
+  @UseGuards(AuthGuard)
+  @Roles('SUPER_ADMIN')
+  @Patch('plants/:id/page-visibility')
+  updatePageVisibility(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: unknown) {
+    return this.enterpriseService.updatePageVisibility(id, dto);
+  }
 
   // =========================================================================
   // SECTION 1: PUBLIC TENANT DIRECTORY (LOGIN DISCOVERY)
