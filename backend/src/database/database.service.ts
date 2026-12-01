@@ -58,6 +58,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           await this.runMasterDataScopingMigration();
           await this.autoEnsurePharmaPlantAndUsers();
           await this.runReportingMigration();
+          await this.runPlcMigration();
         } catch (seedErr: any) {
           // Seeding problems must not take the whole database offline.
           console.error('Startup seeding failed (database remains online):', seedErr?.message || seedErr);
@@ -249,6 +250,71 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     } catch (err: any) {
       console.error('Error applying reporting migration:', err?.message || err);
     }
+  }
+
+  /** Additive schema for the PLC Connect page (connections, tags, audit). Idempotent. */
+  public async runPlcMigration() {
+    const statements = [
+      `CREATE TABLE IF NOT EXISTS public.plc_connections (
+         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+         plant_id uuid NOT NULL REFERENCES public.plants(id) ON DELETE RESTRICT,
+         name varchar(100) NOT NULL,
+         description text,
+         protocol varchar(30) NOT NULL,
+         host varchar(255) NOT NULL DEFAULT '',
+         port integer,
+         params jsonb NOT NULL DEFAULT '{}'::jsonb,
+         scan_rate_ms integer NOT NULL DEFAULT 1000,
+         mode varchar(12) NOT NULL DEFAULT 'SIMULATION' CHECK (mode IN ('SIMULATION','LIVE')),
+         enabled boolean NOT NULL DEFAULT false,
+         equipment_id uuid REFERENCES public.machines(id) ON DELETE SET NULL,
+         last_status varchar(20),
+         last_error text,
+         last_latency_ms integer,
+         last_status_at timestamptz,
+         created_by uuid,
+         created_at timestamptz NOT NULL DEFAULT now(),
+         updated_at timestamptz NOT NULL DEFAULT now(),
+         UNIQUE (plant_id, name)
+       )`,
+      `CREATE TABLE IF NOT EXISTS public.plc_tags (
+         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+         connection_id uuid NOT NULL REFERENCES public.plc_connections(id) ON DELETE CASCADE,
+         plant_id uuid NOT NULL REFERENCES public.plants(id) ON DELETE RESTRICT,
+         name varchar(100) NOT NULL,
+         address varchar(100) NOT NULL DEFAULT '',
+         data_type varchar(10) NOT NULL,
+         scale_factor double precision NOT NULL DEFAULT 1,
+         offset_value double precision NOT NULL DEFAULT 0,
+         unit varchar(20),
+         access_mode varchar(12) NOT NULL DEFAULT 'READ',
+         mes_parameter varchar(30),
+         equipment_id uuid REFERENCES public.machines(id) ON DELETE SET NULL,
+         simulator jsonb,
+         created_at timestamptz NOT NULL DEFAULT now(),
+         updated_at timestamptz NOT NULL DEFAULT now(),
+         UNIQUE (connection_id, name)
+       )`,
+      'CREATE INDEX IF NOT EXISTS idx_plc_tags_connection ON public.plc_tags (connection_id)',
+      'CREATE INDEX IF NOT EXISTS idx_plc_tags_plant ON public.plc_tags (plant_id)',
+      `CREATE TABLE IF NOT EXISTS public.plc_audit (
+         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+         plant_id uuid NOT NULL REFERENCES public.plants(id) ON DELETE RESTRICT,
+         user_id uuid,
+         username text NOT NULL DEFAULT 'system',
+         connection_id uuid,
+         action text NOT NULL,
+         target text,
+         status text NOT NULL,
+         details jsonb NOT NULL DEFAULT '{}'::jsonb,
+         created_at timestamptz NOT NULL DEFAULT now()
+       )`,
+      'CREATE INDEX IF NOT EXISTS idx_plc_audit_plant_created ON public.plc_audit (plant_id, created_at DESC)',
+    ];
+    for (const sql of statements) {
+      try { await this.pool.query(sql); } catch (e: any) { console.warn('PLC migration note:', e.message); }
+    }
+    console.log('✅ PLC Connect schema ready');
   }
 
   public async autoEnsurePharmaPlantAndUsers() {

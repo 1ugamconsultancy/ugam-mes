@@ -1,6 +1,6 @@
 # Per-plant page visibility
 
-Superadmin → select an organization → **Page Visibility** → choose a plant. Each SHOW / HIDE switch saves immediately. All 37 pages (including linked subpages and the legacy Inventory route) default to SHOW. Existing role restrictions still apply. Login, logout, and superadmin governance cannot be hidden.
+Superadmin → select an organization → **Page Visibility** → choose a plant. Each SHOW / HIDE switch saves immediately. All 38 pages (including linked subpages and the legacy Inventory route) default to SHOW. Existing role restrictions still apply. Login, logout, and superadmin governance cannot be hidden.
 
 Hidden pages are removed from navigation and blocked by the frontend route gate. This is a page-availability feature, not a replacement for backend authorization. Existing API permissions are unchanged. Ordinary users fetch settings on login/reload, navigation, and window focus; initial read failures block page rendering with Retry. An already-open page updates on the next navigation or focus event.
 

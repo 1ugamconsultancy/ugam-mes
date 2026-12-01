@@ -55,6 +55,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set a unique JWT_SECRET of at least 32 characters}
       APP_MODE: ${APP_MODE:-production}
       OPC_ALLOWED_ENDPOINTS: ${OPC_ALLOWED_ENDPOINTS:-}
+      PLC_ALLOWED_HOSTS: ${PLC_ALLOWED_HOSTS:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8085,http://localhost:5173}
     ports:
       - "3001:3000"

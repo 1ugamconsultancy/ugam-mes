@@ -5,7 +5,7 @@ export const PAGE_KEYS = [
   '/dashboard', '/monitoring', '/schedule', '/operator', '/material-management', '/recipes',
   '/work-orders', '/quality', '/equipment', '/compliance', '/reports', '/validation', '/shadow-insight', '/inventory',
   '/trace/dashboard', '/trace/genealogy', '/trace/products', '/trace/batches', '/trace/trace', '/trace/events', '/trace/shipments', '/trace/recall',
-  '/admin/material', '/admin/equipment', '/admin/types-uom', '/admin/users', '/admin/standards', '/admin/shifts', '/admin/opc-sync', '/admin/api-docs',
+  '/admin/material', '/admin/equipment', '/admin/types-uom', '/admin/users', '/admin/standards', '/admin/shifts', '/admin/opc-sync', '/admin/plc-connect', '/admin/api-docs',
   '/help/contact', '/help/track-trace', '/help/operations', '/help/quality-compliance', '/help/oee', '/help/monitoring', '/help/master-data',
 ] as const;
 

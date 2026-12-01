@@ -18,6 +18,7 @@ import { OpcModule } from './opc/opc.module';
 import { EnterpriseModule } from './enterprise/enterprise.module';
 import { ShadowModule } from './shadow/shadow.module';
 import { ReportsModule } from './reports/reports.module';
+import { PlcModule } from './plc/plc.module';
 
 const dbUrl = process.env.DATABASE_URL;
 const isCloud = Boolean(
@@ -66,6 +67,7 @@ const isCloud = Boolean(
     OpcModule,
     ShadowModule,
     ReportsModule,
+    PlcModule,
   ],
   controllers: [AppController],
 })

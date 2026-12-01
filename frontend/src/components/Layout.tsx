@@ -49,7 +49,8 @@ import {
   Phone,
   GitFork,
   Calculator,
-  FileBarChart
+  FileBarChart,
+  Plug
 } from 'lucide-react';
 import { AlertNotification } from '../context/shopfloorStore';
 
@@ -154,6 +155,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             { path: '/admin/standards', label: 'Standards & Serialization', icon: <ShieldCheck size={18} /> },
             { path: '/admin/shifts', label: 'Shift Settings', icon: <CalendarDays size={18} /> },
             { path: '/admin/opc-sync', label: 'OPC Kepware Sync', icon: <Radio size={18} /> },
+            { path: '/admin/plc-connect', label: 'PLC Connect', icon: <Plug size={18} /> },
             { path: '/admin/api-docs', label: 'API Integration Guide', icon: <Terminal size={18} /> },
           ]
         }] : []),

@@ -29,6 +29,7 @@ export const PAGES: PageDefinition[] = [
   { key: '/admin/standards', label: 'Standards & Serialization', group: 'Administration' },
   { key: '/admin/shifts', label: 'Shift Settings', group: 'Administration' },
   { key: '/admin/opc-sync', label: 'OPC Kepware Sync', group: 'Administration' },
+  { key: '/admin/plc-connect', label: 'PLC Connect', group: 'Administration' },
   { key: '/admin/api-docs', label: 'API Integration Guide', group: 'Administration' },
   { key: '/help/contact', label: 'Contact Us & Support', group: 'Support' },
   { key: '/help/track-trace', label: 'Track & Trace Guide', group: 'Support' },
