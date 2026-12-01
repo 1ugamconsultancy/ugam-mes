@@ -273,7 +273,7 @@ export class MaterialsService {
    */
   async getWarehouseStock(): Promise<MaterialInventory[]> {
     return this.inventoryRepo.find({
-      where: {storageLocation:{warehouse:{plantId:currentPlant()}}},
+      where: {plantId: currentPlant(), storageLocation:{warehouse:{plantId:currentPlant()}}},
       relations: ['materialBatch', 'materialBatch.material', 'storageLocation', 'storageLocation.warehouse'],
       order: { materialBatch: { expiryDate: 'ASC' } }
     });
@@ -364,7 +364,8 @@ export class MaterialsService {
     const stocks = await this.inventoryRepo.find({
       relations: ['materialBatch', 'materialBatch.material', 'storageLocation'],
       where: {
-        quantity: LessThanOrEqual(0) ? null : undefined // all active stock
+        plantId: currentPlant(),
+        storageLocation: { warehouse: { plantId: currentPlant() } },
       }
     });
 
