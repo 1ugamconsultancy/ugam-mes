@@ -705,11 +705,11 @@ export default function DiscreteAssemblyStation({
           {/* Shift Badge */}
           <div className="flex flex-col">
             <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 tracking-wider mb-0.5 uppercase">
-              SHIFT
+              DATE
             </label>
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#1F3A5C] bg-slate-50 dark:bg-[#102237] text-slate-700 dark:text-slate-300 text-xs font-bold shadow-sm">
               <Clock size={13} className="text-blue-500" />
-              <span>DAY SHIFT (08:00 – 16:30)</span>
+              <span>{new Date().toLocaleDateString()}</span>
             </div>
           </div>
 

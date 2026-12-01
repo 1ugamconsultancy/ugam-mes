@@ -255,28 +255,7 @@ export default function QrScannerModal({
   };
 
   // Compile active quick-test codes
-  const displayCodes = sampleCodes && sampleCodes.length > 0 ? sampleCodes : [
-    {
-      label: 'EN8 Steel Bar Lot',
-      code: 'EN8-260901',
-      json: JSON.stringify({ sku: 'RM-ST-001', lot: 'EN8-260901' }),
-    },
-    {
-      label: 'NBR Rubber Compound',
-      code: 'RS-260901',
-      json: JSON.stringify({ sku: 'RM-ST-003', lot: 'RS-260901' }),
-    },
-    {
-      label: 'Work Order PO-260001',
-      code: 'PO-260001',
-      json: 'PO-260001',
-    },
-    {
-      label: 'Finished Good FG-001',
-      code: 'FG-001',
-      json: 'FG-001',
-    },
-  ];
+  const displayCodes: QrSampleCode[] = sampleCodes || [];
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
@@ -371,6 +350,7 @@ export default function QrScannerModal({
         </div>
 
         {/* Quick Test QR Buttons */}
+        {displayCodes.length > 0 && (
         <div>
           <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex items-center gap-1">
             <Sparkles size={12} className="text-amber-400" /> 1-Click Verification Pills (Simulated):
@@ -397,6 +377,7 @@ export default function QrScannerModal({
             ))}
           </div>
         </div>
+        )}
 
         {/* Manual Keyboard Input Option */}
         <form onSubmit={handleManualSubmit} className="pt-2 border-t border-slate-800 space-y-2">

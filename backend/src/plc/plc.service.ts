@@ -275,6 +275,24 @@ export class PlcService {
     };
   }
 
+  /** Live tag values mapped to one machine (tag-level or connection-level equipment). Read-only, active plant only. */
+  async liveForMachine(machineId: string) {
+    const all = await this.live();
+    const tags: any[] = [];
+    for (const c of all.connections) {
+      if (!c.enabled) continue;
+      for (const t of c.tags) {
+        if ((t.equipmentId || c.equipmentId) !== machineId) continue;
+        tags.push({
+          id: t.id, name: t.name, mesParameter: t.mesParameter, unit: t.unit, dataType: t.dataType,
+          value: t.value, quality: t.quality, timestamp: t.timestamp, simulated: t.simulated,
+          connection: c.name, connectionStatus: c.status,
+        });
+      }
+    }
+    return { generatedAt: all.generatedAt, machineId, tags };
+  }
+
   async auditLog(limit = 50) {
     await this.gate();
     const n = Math.min(Math.max(Number.isFinite(limit) ? limit : 50, 1), 500);

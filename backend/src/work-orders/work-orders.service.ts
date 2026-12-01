@@ -152,4 +152,90 @@ export class WorkOrdersService {
   async incrementProgress(id: string, good: number, scrap: number, machineId?: string): Promise<WorkOrder> {
     await this.workflow.counts(id,good,scrap,machineId); return this.findById(id);
   }
+
+  /**
+   * Everything the Operator station needs for one work order, read from the database only:
+   * the recipe (or, failing that, the routing) steps, the recipe BOM and the plant's machines.
+   * Nothing here is invented: a field that is not in the data is returned empty.
+   */
+  async getExecution(id: string) {
+    const plantId = currentPlant();
+    const m = this.workOrderRepository.manager;
+    const [wo] = await m.query(
+      `SELECT w.id, w.wo_number, w.status, w.target_quantity, w.completed_quantity, w.scrap_quantity, w.recipe_id, w.product_id,
+              p.sku, p.name AS product_name, p.uom
+         FROM work_orders w LEFT JOIN products p ON p.id = w.product_id
+        WHERE w.id = $1 AND w.plant_id = $2`, [id, plantId]);
+    if (!wo) throw new NotFoundException('Work order not found in the active plant');
+
+    let recipe: any = null;
+    if (wo.recipe_id) [recipe] = await m.query('SELECT * FROM batch_recipes WHERE id=$1 AND plant_id=$2', [wo.recipe_id, plantId]);
+    if (!recipe && wo.product_id) {
+      [recipe] = await m.query(
+        `SELECT * FROM batch_recipes WHERE product_id=$1 AND plant_id=$2 AND status IN ('ACTIVE','RELEASED') ORDER BY created_at DESC LIMIT 1`,
+        [wo.product_id, plantId]);
+    }
+
+    const machines = await m.query(
+      `SELECT m.id, m.code, m.name FROM machines m JOIN lines l ON l.id = m.line_id JOIN areas a ON a.id = l.area_id
+        WHERE a.plant_id = $1 ORDER BY m.code`, [plantId]);
+    const byCode = new Map<string, any>(machines.map((x: any) => [x.code, x]));
+
+    const rawSteps: any[] = Array.isArray(recipe?.process_instructions) ? recipe.process_instructions : [];
+    let source: 'RECIPE' | 'ROUTING' | 'NONE' = rawSteps.length ? 'RECIPE' : 'NONE';
+    let steps: any[] = rawSteps.map((s: any, i: number) => ({
+      stepNumber: Number(s.step ?? i + 1),
+      operationNo: Number(s.operation_no ?? s.step ?? i + 1),
+      operationCode: s.operation_code || '',
+      operationName: s.operation_name || `Step ${s.step ?? i + 1}`,
+      machineCode: s.machine_code || '',
+      workCenter: s.work_center || '',
+      instruction: s.instruction || '',
+      verification: s.verification || '',
+      signoffRole: s.signoff_role || '',
+      cpp: s.cpp || '',
+    }));
+    if (!steps.length && wo.sku) {
+      const ops = await m.query(
+        `SELECT o.operation_no, o.operation_code, o.operation_name, o.work_center, o.machine_code
+           FROM routing_header h JOIN routing_operation o ON o.routing_id = h.routing_id
+          WHERE h.material_code = $1 AND h.plant_id = $2 ORDER BY h.routing_id, o.operation_no`, [wo.sku, plantId]);
+      if (ops.length) {
+        source = 'ROUTING';
+        steps = ops.map((o: any, i: number) => ({
+          stepNumber: i + 1, operationNo: o.operation_no, operationCode: o.operation_code, operationName: o.operation_name,
+          machineCode: o.machine_code, workCenter: o.work_center, instruction: '', verification: '', signoffRole: '', cpp: '',
+        }));
+      }
+    }
+
+    const bom = (Array.isArray(recipe?.bom) ? recipe.bom : []).map((b: any) => ({
+      componentCode: b.component_code, componentName: b.component_name || '', componentType: b.component_type || '',
+      quantity: b.quantity ?? null, uom: b.uom || '',
+    })).filter((b: any) => b.componentCode);
+
+    steps = steps.map((s) => {
+      const text = `${s.instruction} ${s.verification}`.toUpperCase();
+      const mach = byCode.get(s.machineCode);
+      return {
+        ...s,
+        machineId: mach?.id || null,
+        machineName: mach?.name || '',
+        components: bom.filter((b: any) => text.includes(String(b.componentCode).toUpperCase())),
+      };
+    });
+
+    return {
+      workOrder: {
+        id: wo.id, woNumber: wo.wo_number, status: wo.status, productSku: wo.sku || '', productName: wo.product_name || '',
+        uom: wo.uom || 'PCS', targetQuantity: Number(wo.target_quantity), completedQuantity: Number(wo.completed_quantity),
+        scrapQuantity: Number(wo.scrap_quantity),
+      },
+      recipe: recipe ? { code: recipe.recipe_code, name: recipe.recipe_name, version: recipe.version, plannedYieldPct: Number(recipe.planned_yield_pct) } : null,
+      source,
+      steps,
+      bom,
+      machines,
+    };
+  }
 }

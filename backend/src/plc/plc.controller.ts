@@ -12,6 +12,8 @@ export class PlcController {
 
   @Roles(...VIEW) @Get('protocols') protocols() { return this.plc.protocols(); }
   @Roles(...VIEW) @Get('live') live() { return this.plc.live(); }
+  /** Operators need the live readings of the machine they are working on (read-only, active plant only). */
+  @Roles(...VIEW, 'OPERATOR') @Get('machines/:machineId/live') machineLive(@Param('machineId') machineId: string) { return this.plc.liveForMachine(machineId); }
   @Roles(...VIEW) @Get('audit') audit(@Query('limit') limit?: string) { return this.plc.auditLog(limit ? parseInt(limit, 10) : 50); }
 
   @Roles(...VIEW) @Get('connections') list() { return this.plc.listConnections(); }

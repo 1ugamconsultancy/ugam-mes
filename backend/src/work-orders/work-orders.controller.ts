@@ -19,6 +19,11 @@ export class WorkOrdersController {
     return this.workOrdersService.findAll();
   }
 
+  @Get(':id/execution')
+  async execution(@Param('id') id: string) {
+    return this.workOrdersService.getExecution(id);
+  }
+
   @Get(':id')
   async findOne(@Param('id') id: string): Promise<WorkOrder> {
     return this.workOrdersService.findById(id);
