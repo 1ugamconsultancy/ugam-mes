@@ -45,6 +45,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           await this.autoBootstrapIfEmpty();
           await this.runMasterDataScopingMigration();
           await this.autoEnsurePharmaPlantAndUsers();
+          await this.runReportingMigration();
         } catch (seedErr: any) {
           // Seeding problems must not take the whole database offline.
           console.error('Startup seeding failed (database remains online):', seedErr?.message || seedErr);
@@ -202,6 +203,39 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       console.log('✅ Master Data Plant & Org Scoping applied completely!');
     } catch (err: any) {
       console.error('Error applying master data scoping migration:', err?.message || err);
+    }
+  }
+
+  /** Additive schema for reporting: per-plant shifts and a stated BOM basis quantity. Idempotent. */
+  public async runReportingMigration() {
+    try {
+      const statements = [
+        `CREATE TABLE IF NOT EXISTS public.plant_shifts (
+           id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+           plant_id uuid NOT NULL REFERENCES public.plants(id) ON DELETE CASCADE,
+           name varchar(50) NOT NULL,
+           start_time time NOT NULL,
+           end_time time NOT NULL,
+           is_active boolean NOT NULL DEFAULT true,
+           sort_order integer NOT NULL DEFAULT 0,
+           updated_at timestamptz NOT NULL DEFAULT now(),
+           UNIQUE (plant_id, name)
+         )`,
+        'CREATE INDEX IF NOT EXISTS idx_plant_shifts_plant ON public.plant_shifts (plant_id)',
+        'ALTER TABLE public.bom_header ADD COLUMN IF NOT EXISTS basis_quantity numeric(14,4) NOT NULL DEFAULT 1',
+        `INSERT INTO public.plant_shifts (plant_id, name, start_time, end_time, sort_order)
+           SELECT p.id, s.name, s.st::time, s.et::time, s.ord
+           FROM public.plants p
+           CROSS JOIN (VALUES ('Shift A','06:00','14:00',1), ('Shift B','14:00','22:00',2), ('Shift C','22:00','06:00',3)) AS s(name, st, et, ord)
+           WHERE NOT EXISTS (SELECT 1 FROM public.plant_shifts x WHERE x.plant_id = p.id)`,
+        "UPDATE public.bom_header SET basis_quantity = 100 WHERE bom_id = 'BOM-API-001' AND basis_quantity = 1",
+      ];
+      for (const sql of statements) {
+        try { await this.pool.query(sql); } catch (e: any) { console.warn('Reporting migration note:', e.message); }
+      }
+      console.log('✅ Reporting schema (plant shifts, BOM basis) ready');
+    } catch (err: any) {
+      console.error('Error applying reporting migration:', err?.message || err);
     }
   }
 
@@ -584,15 +618,18 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       const woId = existingWo.rowCount && existingWo.rowCount > 0 ? existingWo.rows[0].id : '80111111-0008-1111-1111-111111111111';
 
       // Seed Finished Goods Inventory Balance for Pharma
-      await this.pool.query("DELETE FROM public.inventory_balances WHERE lot_number = 'LOT-API-2026-001' OR id = '90111111-0009-1111-1111-111111111111'");
+      // Seed data must be idempotent: never delete existing operational rows on startup.
       await this.pool.query(`
         INSERT INTO public.inventory_balances (
           id, plant_id, organization_id, product_id, lot_number, quantity, wip_status, location_code, created_at, updated_at
         )
-        VALUES (
-          '90111111-0009-1111-1111-111111111111', $1, $2, $3, 'LOT-API-2026-001', 45.0000, 'RELEASED', 'WH-PHARMA-FG / RACK-01', NOW(), NOW()
-        )
+        SELECT '90111111-0009-1111-1111-111111111111'::uuid, $1::uuid, $2::uuid, $3::uuid, 'LOT-API-2026-001', 45.0000, 'RELEASED', 'WH-PHARMA-FG / RACK-01', NOW(), NOW()
+        WHERE NOT EXISTS (SELECT 1 FROM public.inventory_balances WHERE lot_number = 'LOT-API-2026-001')
       `, [plantId, orgId, productId]);
+      await this.pool.query(
+        "UPDATE public.inventory_balances SET plant_id = $1, organization_id = $2 WHERE lot_number = 'LOT-API-2026-001' AND (plant_id IS DISTINCT FROM $1 OR organization_id IS DISTINCT FROM $2)",
+        [plantId, orgId]
+      );
 
       // Seed 5 Serialized Units for Pharma
       const pharmaSerials = [
@@ -604,7 +641,19 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       ];
 
       for (const su of pharmaSerials) {
-        await this.pool.query("DELETE FROM public.serialized_units WHERE serial_number = $1", [su.sn]);
+        const existingUnit = await this.pool.query("SELECT 1 FROM public.serialized_units WHERE serial_number = $1 LIMIT 1", [su.sn]);
+        if (existingUnit.rowCount && existingUnit.rowCount > 0) {
+          // Already present (possibly with real progress): keep it, only make sure it is scoped to the Pharma plant.
+          await this.pool.query(
+            "UPDATE public.serialized_units SET plant_id = $1, organization_id = $2 WHERE serial_number = $3 AND (plant_id IS DISTINCT FROM $1 OR organization_id IS DISTINCT FROM $2)",
+            [plantId, orgId, su.sn]
+          );
+          await this.pool.query(
+            "UPDATE public.product_genealogy_events SET plant_id = $1, organization_id = $2 WHERE unit_serial = $3 AND (plant_id IS DISTINCT FROM $1 OR organization_id IS DISTINCT FROM $2)",
+            [plantId, orgId, su.sn]
+          );
+          continue;
+        }
         const insertRes = await this.pool.query(`
           INSERT INTO public.serialized_units (
             id, work_order_id, product_id, serial_number, status, current_operation_no, current_work_center, warehouse_location, plant_id, organization_id, created_at, updated_at
@@ -634,11 +683,11 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       }
 
       // Seed 2 Production Logs for Pharma
-      await this.pool.query("DELETE FROM public.production_logs WHERE work_order_id = $1", [woId]);
+      const logCount = await this.pool.query("SELECT count(*)::int AS n FROM public.production_logs WHERE work_order_id = $1", [woId]);
       const opUserRes = await this.pool.query("SELECT id FROM public.users WHERE username = 'pharma_op1' LIMIT 1");
       const opUserId = opUserRes.rowCount && opUserRes.rowCount > 0 ? opUserRes.rows[0].id : null;
 
-      await this.pool.query(`
+      if (!logCount.rows[0].n) await this.pool.query(`
         INSERT INTO public.production_logs (
           id, work_order_id, machine_id, operator_id, timestamp, count_good, count_scrap, plant_id, organization_id
         )

@@ -1,6 +1,7 @@
-import { Controller, Get, Post, Patch, Body, Param, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Param, UseGuards, Req, BadRequestException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, In } from 'typeorm';
+import { currentPlant } from '../auth/access-context';
 import { AuthGuard } from '../auth/auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { DowntimeEvent } from './downtime-event.entity';
@@ -12,6 +13,22 @@ export class DowntimeController {
     @InjectRepository(DowntimeEvent)
     private downtimeRepository: Repository<DowntimeEvent>,
   ) {}
+
+  /** Machines that belong to the caller's active plant. */
+  private async plantMachineIds(): Promise<string[]> {
+    const rows = await this.downtimeRepository.manager.query(
+      'SELECT m.id FROM machines m JOIN lines l ON l.id = m.line_id JOIN areas a ON a.id = l.area_id WHERE a.plant_id = $1', [currentPlant()]);
+    return rows.map((r: any) => r.id);
+  }
+  private async assertMachineInPlant(machineId: string) {
+    if (!machineId || !(await this.plantMachineIds()).includes(machineId)) throw new NotFoundException('Equipment not found in the active plant');
+  }
+  private async eventInPlant(id: string) {
+    const ev = await this.downtimeRepository.findOne({ where: { id }, relations: ['machine'] });
+    if (!ev) return null;
+    await this.assertMachineInPlant(ev.machineId);
+    return ev;
+  }
 
   private mapEvent(e: DowntimeEvent) {
     if (!e) return null;
@@ -30,18 +47,22 @@ export class DowntimeController {
 
   @Get('events')
   async getEvents() {
-    const events = await this.downtimeRepository.find({
+    const ids = await this.plantMachineIds();
+    const events = ids.length ? await this.downtimeRepository.find({
+      where: { machineId: In(ids) },
       relations: ['machine'],
       order: { startedAt: 'DESC' },
-    });
+    }) : [];
     return events.map(e => this.mapEvent(e));
   }
 
   @Roles('OPERATOR', 'SUPERVISOR', 'ADMIN')
   @Post('report')
   async reportDowntime(@Body() dto: Partial<DowntimeEvent>, @Req() req: any) {
+    if (!dto.machineId) throw new BadRequestException('Equipment is required');
+    await this.assertMachineInPlant(dto.machineId);
     const newEvent = this.downtimeRepository.create({
-      machineId: dto.machineId || 'a1111111-1111-1111-1111-111111111111',
+      machineId: dto.machineId,
       reasonCode: dto.reasonCode || 'Unscheduled Stop',
       startedAt: new Date(),
       isPlanned: dto.isPlanned || false,
@@ -59,10 +80,7 @@ export class DowntimeController {
   @Roles('SUPERVISOR', 'ADMIN')
   @Patch('events/:id/resolve')
   async resolveDowntime(@Param('id') id: string, @Body('comments') comments: string) {
-    const ev = await this.downtimeRepository.findOne({
-      where: { id },
-      relations: ['machine'],
-    });
+    const ev = await this.eventInPlant(id);
     if (ev) {
       ev.endedAt = new Date();
       if (comments) ev.comments = comments;
@@ -74,10 +92,7 @@ export class DowntimeController {
   @Roles('SUPERVISOR', 'ADMIN')
   @Patch('events/:id/approve')
   async approveDowntime(@Param('id') id: string, @Req() req: any) {
-    const ev = await this.downtimeRepository.findOne({
-      where: { id },
-      relations: ['machine'],
-    });
+    const ev = await this.eventInPlant(id);
     if (ev) {
       ev.approvedBy = req.user?.sub || '33333333-3333-3333-3333-333333333333';
       await this.downtimeRepository.save(ev);

@@ -47,7 +47,8 @@ import {
   Sparkles,
   Phone,
   GitFork,
-  Calculator
+  Calculator,
+  FileBarChart
 } from 'lucide-react';
 import { AlertNotification } from '../context/shopfloorStore';
 
@@ -124,6 +125,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             { path: '/quality', label: 'Quality & SPC', icon: <CheckSquare size={18} /> },
             { path: '/equipment', label: 'Equipment & Calibrations', icon: <Wrench size={18} /> },
             { path: '/compliance', label: 'Compliance & Audits', icon: <ShieldCheck size={18} /> },
+            ...(user?.role !== 'OPERATOR' ? [{ path: '/reports', label: 'Reports', icon: <FileBarChart size={18} /> }] : []),
             { path: '/validation', label: 'Validation Hub', icon: <CheckSquare size={18} /> },
             { path: '/shadow-insight', label: 'Shadow Insight', icon: <Search size={18} /> },
           ]
@@ -148,6 +150,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             { path: '/admin/types-uom', label: 'Material Types & UOM', icon: <Sliders size={18} /> },
             { path: '/admin/users', label: 'Users & Roles', icon: <Users size={18} /> },
             { path: '/admin/standards', label: 'Standards & Serialization', icon: <ShieldCheck size={18} /> },
+            { path: '/admin/shifts', label: 'Shift Settings', icon: <CalendarDays size={18} /> },
             { path: '/admin/opc-sync', label: 'OPC Kepware Sync', icon: <Radio size={18} /> },
             { path: '/admin/api-docs', label: 'API Integration Guide', icon: <Terminal size={18} /> },
           ]

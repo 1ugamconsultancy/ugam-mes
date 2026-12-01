@@ -17,6 +17,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useShopfloorStore } from '../context/shopfloorStore';
 import { Settings, Plus, Boxes, Cpu, Wrench, ShieldAlert, Terminal, Network, RefreshCw, Users, Check, X, Pencil, Lock, Key, Save, ShieldCheck, QrCode, Globe, Radio, Database, CheckCircle2, Sliders, Eye, EyeOff, Search, Trash2, Zap, Activity, Play, Square, Flame, Thermometer, Gauge, Server, AlertCircle, ArrowUpDown, Pause } from 'lucide-react';
 import { getApiUrl } from '../config';
+import ShiftSettings from '../components/ShiftSettings';
 import { toast } from '../context/toastStore';
 
 /**
@@ -216,7 +217,7 @@ export interface KepwareConfigItem {
   totalWrites: number;
 }
 
-const VALID_TABS = ['material', 'equipment', 'types-uom', 'users', 'standards', 'opc-sync', 'api-docs'] as const;
+const VALID_TABS = ['material', 'equipment', 'types-uom', 'users', 'standards', 'opc-sync', 'shifts', 'api-docs'] as const;
 type AdminTab = typeof VALID_TABS[number];
 
 const TAB_METADATA: Record<AdminTab, { title: string; subtitle: string; icon: React.ReactNode }> = {
@@ -249,6 +250,11 @@ const TAB_METADATA: Record<AdminTab, { title: string; subtitle: string; icon: Re
     title: 'OPC UA & Kepware Industrial Tag Synchronization',
     subtitle: 'Manage bi-directional PLC tags, read live sensor telemetry, trigger equipment start/stop, and configure temperature high alarms.',
     icon: <Radio className="text-blue-500" size={20} />
+  },
+  shifts: {
+    title: 'Plant Shift Settings',
+    subtitle: 'Define this plant\'s shifts. Reports use them for the shift column and OEE planned production time.',
+    icon: <Activity className="text-blue-500" size={20} />
   },
   'api-docs': {
     title: 'REST API Documentation & Payload Playground',
@@ -1618,6 +1624,18 @@ export default function AdminPanel() {
         >
           <Terminal size={15} className={activeTab === 'api-docs' ? 'text-white dark:text-[#F5A623]' : 'text-slate-500 dark:text-slate-400'} />
           <span>API Integration Guide</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => handleTabChange('shifts')}
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
+            activeTab === 'shifts'
+              ? 'bg-[#174A7C] text-white shadow-md ring-2 ring-[#174A7C]/25 dark:ring-[#F5A623]/40 border border-[#174A7C]'
+              : 'bg-white dark:bg-[#142A45] text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-[#1F3A5C] shadow-xs hover:bg-slate-50 dark:hover:bg-[#1A365D] hover:border-[#174A7C] dark:hover:border-blue-400 hover:text-[#174A7C] dark:hover:text-white hover:shadow-sm'
+          }`}
+        >
+          <Activity size={15} className={activeTab === 'shifts' ? 'text-white dark:text-[#F5A623]' : 'text-slate-500 dark:text-slate-400'} />
+          <span>Shift Settings</span>
         </button>
       </div>
 
@@ -3850,6 +3868,8 @@ export default function AdminPanel() {
 
           </div>
         )}
+
+        {activeTab === 'shifts' && <ShiftSettings token={token} />}
 
         {activeTab === 'api-docs' && (
           <div className="space-y-2.5 font-sans">
