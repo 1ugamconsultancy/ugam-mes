@@ -43,8 +43,8 @@ export class ShiftsService {
       }
       const actor = currentAccess();
       await m.query(
-        'INSERT INTO audit_trail(id, user_id, username, action, old_value, new_value, reason, timestamp) VALUES($1,$2,$3,$4,$5,$6,$7,now())',
-        [randomUUID(), actor.sub, actor.username, 'PLANT_SHIFTS_UPDATED', JSON.stringify(before.shifts), JSON.stringify(shifts), 'Shift pattern changed in Administration'],
+        'INSERT INTO audit_trail(id, user_id, username, action, old_value, new_value, reason, timestamp, plant_id) VALUES($1,$2,$3,$4,$5,$6,$7,now(),$8)',
+        [randomUUID(), actor.sub, actor.username, 'PLANT_SHIFTS_UPDATED', JSON.stringify(before.shifts), JSON.stringify(shifts), 'Shift pattern changed in Administration', plantId],
       );
     });
     return this.get();

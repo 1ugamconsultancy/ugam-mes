@@ -1935,7 +1935,7 @@ export default function Operator() {
                   Live Critical Process Parameters (CPPs) & Sensor Telemetry
                 </h3>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold border bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/25">
-                  21 CFR PART 11 IN-SPEC
+                  SIMULATED DISPLAY - NOT LIVE PLC DATA
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">

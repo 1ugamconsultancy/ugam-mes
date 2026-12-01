@@ -259,7 +259,7 @@ export default function DiscreteAssemblyStation({
   // Supervisor Re-authentication for 21 CFR Part 11 Batch Close
   const [closeSupervisorUsername, setCloseSupervisorUsername] = useState<string>('supervisor');
   const [closeSupervisorPassword, setCloseSupervisorPassword] = useState<string>('MES123');
-  const [closeSupervisorSig, setCloseSupervisorSig] = useState<string>('Anand Mehta (Quality Supervisor)');
+  const [closeSupervisorSig, setCloseSupervisorSig] = useState<string>('');
   const [isClosingBatch, setIsClosingBatch] = useState<boolean>(false);
   const [batchCloseError, setBatchCloseError] = useState<string | null>(null);
 
@@ -406,7 +406,7 @@ export default function DiscreteAssemblyStation({
     // 4. Auto-fill Double Electronic Signatures if empty
     let finalOpSig = operatorSig.trim();
     if (!finalOpSig) {
-      finalOpSig = currentUser?.name || currentUser?.username || 'operator1 (Line Operator)';
+      finalOpSig = currentUser?.name || currentUser?.username || '';
       setStationOperatorSignatures(prev => ({
         ...prev,
         [activeStationNum]: finalOpSig
@@ -1295,7 +1295,7 @@ export default function DiscreteAssemblyStation({
                           onClick={() => {
                             setStationOperatorSignatures(prev => ({
                               ...prev,
-                              [activeStationNum]: currentUser?.name || currentUser?.username || 'operator1 (Line Operator)'
+                              [activeStationNum]: currentUser?.name || currentUser?.username || ''
                             }));
                           }}
                           className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold hover:underline cursor-pointer"

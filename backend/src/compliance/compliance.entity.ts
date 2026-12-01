@@ -29,6 +29,9 @@ export class ElectronicSignature {
 
 @Entity('audit_trail')
 export class AuditTrail {
+  @Column({ name: 'plant_id', type: 'uuid', nullable: true })
+  plantId: string;
+
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
@@ -60,6 +63,9 @@ export class AuditTrail {
 
 @Entity('deviations')
 export class Deviation {
+  @Column({ name: 'plant_id', type: 'uuid', nullable: true })
+  plantId: string;
+
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
@@ -111,6 +117,9 @@ export class Deviation {
 
 @Entity('capas')
 export class Capa {
+  @Column({ name: 'plant_id', type: 'uuid', nullable: true })
+  plantId: string;
+
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
@@ -155,6 +164,9 @@ export class Capa {
 
 @Entity('change_controls')
 export class ChangeControl {
+  @Column({ name: 'plant_id', type: 'uuid', nullable: true })
+  plantId: string;
+
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
@@ -196,10 +208,13 @@ export class ChangeControl {
 
 @Entity('document_management')
 export class DocumentManagement {
+  @Column({ name: 'plant_id', type: 'uuid', nullable: true })
+  plantId: string;
+
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ name: 'document_number', length: 100, unique: true })
+  @Column({ name: 'document_number', length: 100 })
   documentNumber: string;
 
   @Column({ length: 255 })

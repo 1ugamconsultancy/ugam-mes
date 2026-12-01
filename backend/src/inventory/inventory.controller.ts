@@ -41,12 +41,12 @@ export class InventoryController {
 
   private plantQuery(sql: string, params: any[] = []) {
     const n = params.length + 1;
-    return this.dataSource.query(`WITH work_orders AS (SELECT * FROM public.work_orders WHERE plant_id=${n}),
-      inventory_balances AS (SELECT * FROM public.inventory_balances WHERE plant_id=${n}),
-      material_batches AS (SELECT * FROM public.material_batches WHERE plant_id=${n}),
-      dispensing_records AS (SELECT * FROM public.dispensing_records WHERE plant_id=${n}),
-      production_logs AS (SELECT * FROM public.production_logs WHERE plant_id=${n}),
-      genealogy AS (SELECT * FROM public.genealogy WHERE plant_id=${n})
+    return this.dataSource.query(`WITH work_orders AS (SELECT * FROM public.work_orders WHERE plant_id=$${n}),
+      inventory_balances AS (SELECT * FROM public.inventory_balances WHERE plant_id=$${n}),
+      material_batches AS (SELECT * FROM public.material_batches WHERE plant_id=$${n}),
+      dispensing_records AS (SELECT * FROM public.dispensing_records WHERE plant_id=$${n}),
+      production_logs AS (SELECT * FROM public.production_logs WHERE plant_id=$${n}),
+      genealogy AS (SELECT * FROM public.genealogy WHERE plant_id=$${n})
       ${sql}`, [...params, currentPlant()]);
   }
 
@@ -68,8 +68,8 @@ export class InventoryController {
       order: { lotNumber: 'ASC' },
     });
     return balances.map(b => ({
-      sku: b.product?.sku || 'MOCK-SKU',
-      name: b.product?.name || 'Mock Product',
+      sku: b.product?.sku || '',
+      name: b.product?.name || '',
       lotNumber: b.lotNumber,
       quantity: Number(b.quantity),
       uom: b.product?.uom || 'PCS',
@@ -144,8 +144,8 @@ export class InventoryController {
         sku: fg.sku,
         status: fg.wip_status,
         quantity: `${Number(fg.quantity).toLocaleString()} PCS`,
-        workOrder: matchingWo.length > 0 ? matchingWo[0].wo_number : 'PO-260001',
-        location: fg.location_code || 'Finished Goods Bay (LOC-FG-01)',
+        workOrder: matchingWo.length > 0 ? matchingWo[0].wo_number : '-',
+        location: fg.location_code || '-',
       };
     }
 
@@ -188,8 +188,8 @@ export class InventoryController {
                 mm.material_name as product_name, mm.material_code as sku, mm.category, mm.uom,
                 v.vendor_name as supplier, v.vendor_code as supplier_code,
                 gr.po_number, gr.grn_number, gr.coa_status,
-                COALESCE(u_op.first_name || ' ' || u_op.last_name, 'Line Operator') as operator_name,
-                COALESCE(u_ver.first_name || ' ' || u_ver.last_name, 'QA Supervisor') as verifier_name
+                COALESCE(u_op.first_name || ' ' || u_op.last_name, 'Unknown operator') as operator_name,
+                COALESCE(u_ver.first_name || ' ' || u_ver.last_name, 'Unknown verifier') as verifier_name
          FROM dispensing_records dr
          JOIN material_batches mb ON dr.material_batch_id = mb.id
          JOIN material_master mm ON mb.material_id = mm.id
@@ -205,7 +205,7 @@ export class InventoryController {
       // Fetch shopfloor processing history from production_logs
       const logs = await this.plantQuery(
         `SELECT pl.count_good, pl.count_scrap, m.name as machine, m.code as machine_code, 
-                COALESCE(u.first_name || ' ' || u.last_name, 'Line Operator') as operator, pl.timestamp
+                COALESCE(u.first_name || ' ' || u.last_name, 'Unknown operator') as operator, pl.timestamp
          FROM production_logs pl
          JOIN machines m ON pl.machine_id = m.id
          LEFT JOIN users u ON pl.operator_id = u.id
@@ -226,109 +226,37 @@ export class InventoryController {
         materialCode: c.sku,
         materialName: c.product_name,
         category: c.category || 'RAW_MATERIAL',
-        heatNumber: c.heat_number || 'HEAT-88412-A',
+        heatNumber: c.heat_number || '-',
         supplierBatch: c.supplier_batch || c.lot_number,
-        supplierName: c.supplier || 'Bharat Forge & Steel Ltd',
-        supplierCode: c.supplier_code || 'SUP-001',
-        poNumber: c.po_number || 'PO-PUR-9901',
-        grnNumber: c.grn_number || 'GRN-2026-001',
-        coaStatus: c.coa_status || 'APPROVED',
-        manufacturingDate: c.manufacturing_date || '2026-08-15',
-        expiryDate: c.expiry_date || '2028-08-15',
+        supplierName: c.supplier || '-',
+        supplierCode: c.supplier_code || '-',
+        poNumber: c.po_number || '-',
+        grnNumber: c.grn_number || '-',
+        coaStatus: c.coa_status || 'UNKNOWN',
+        manufacturingDate: c.manufacturing_date || null,
+        expiryDate: c.expiry_date || null,
         requestedQuantity: Number(c.requested_quantity || 0),
         dispensedQuantity: Number(c.dispensed_quantity || 0),
         variance: Number(c.variance || 0),
-        uom: c.uom || 'KG',
-        dispensedAt: c.dispensed_at || new Date(),
-        operatorName: c.operator_name || 'Line Operator',
-        witnessName: c.verifier_name || 'Quality Supervisor',
-        scaleId: c.weighing_records?.scale_id || 'SCALE-01',
+        uom: c.uom || '',
+        dispensedAt: c.dispensed_at || null,
+        operatorName: c.operator_name || 'Unknown operator',
+        witnessName: c.verifier_name || 'Unknown verifier',
+        scaleId: c.weighing_records?.scale_id || '-',
         tareWeight: c.weighing_records?.tare_weight_g || 0,
         netWeight: c.weighing_records?.net_weight_g || Number(c.dispensed_quantity),
         grossWeight: c.weighing_records?.gross_weight_g || Number(c.dispensed_quantity),
-        containerId: c.container_id || 'CONT-DRUM-01',
+        containerId: c.container_id || '-',
         qrCodeData: c.qr_code_data || JSON.stringify({
           type: 'RAW_MATERIAL',
           sku: c.sku,
           lot: c.lot_number,
-          heat: c.heat_number || 'HEAT-88412-A',
-          vendor: c.supplier_code || 'SUP-001'
+          heat: c.heat_number || '-',
+          vendor: c.supplier_code || '-'
         }),
       }));
 
-      // Ensure fallback if no direct dispensing records match
-      if (rawMaterials.length === 0) {
-        rawMaterials = [
-          {
-            lotNumber: 'EN8-260901',
-            materialCode: 'RM-ST-001',
-            materialName: 'EN8 High-Tensile Steel Bar Ø25 mm',
-            category: 'RAW_MATERIAL',
-            heatNumber: 'HEAT-88412-A',
-            supplierBatch: 'HEAT-88412-A',
-            supplierName: 'Bharat Forge & Steel Ltd',
-            supplierCode: 'SUP-001',
-            poNumber: 'PO-PUR-9901',
-            grnNumber: 'GRN-2026-001',
-            coaStatus: 'APPROVED',
-            manufacturingDate: '2026-08-15',
-            expiryDate: '2028-08-15',
-            requestedQuantity: 450,
-            dispensedQuantity: 448,
-            variance: -2,
-            uom: 'KG',
-            dispensedAt: '2026-09-09T10:15:00Z',
-            operatorName: 'Line Operator',
-            witnessName: 'Quality Supervisor',
-            scaleId: 'SCALE-01',
-            tareWeight: 12.5,
-            netWeight: 448.0,
-            grossWeight: 460.5,
-            containerId: 'CONT-DRUM-01',
-            qrCodeData: JSON.stringify({
-              type: 'RAW_MATERIAL',
-              sku: 'RM-ST-001',
-              lot: 'EN8-260901',
-              heat: 'HEAT-88412-A',
-              vendor: 'SUP-001'
-            }),
-          },
-          {
-            lotNumber: 'RS-260901',
-            materialCode: 'RM-ST-003',
-            materialName: 'NBR Nitrile Rubber Compound Grade 70',
-            category: 'RAW_MATERIAL',
-            heatNumber: 'LOT-POLY-992',
-            supplierBatch: 'LOT-POLY-992',
-            supplierName: 'Apex Polymers & Seals Ltd',
-            supplierCode: 'SUP-002',
-            poNumber: 'PO-PUR-9904',
-            grnNumber: 'GRN-2026-002',
-            coaStatus: 'APPROVED',
-            manufacturingDate: '2026-08-20',
-            expiryDate: '2027-08-20',
-            requestedQuantity: 500,
-            dispensedQuantity: 495,
-            variance: -5,
-            uom: 'PCS',
-            dispensedAt: '2026-09-09T16:00:00Z',
-            operatorName: 'Line Operator',
-            witnessName: 'Quality Supervisor',
-            scaleId: 'SCALE-02',
-            tareWeight: 5.0,
-            netWeight: 495.0,
-            grossWeight: 500.0,
-            containerId: 'CONT-BIN-04',
-            qrCodeData: JSON.stringify({
-              type: 'RAW_MATERIAL',
-              sku: 'RM-ST-003',
-              lot: 'RS-260901',
-              heat: 'LOT-POLY-992',
-              vendor: 'SUP-002'
-            }),
-          }
-        ];
-      }
+      // No fabricated fallback: if nothing was dispensed against this work order, rawMaterials stays empty.
 
       const consumedMaterials = rawMaterials.map(rm => ({
         lotNumber: rm.lotNumber,
@@ -342,11 +270,7 @@ export class InventoryController {
         ...mainLotHeader,
         rawMaterials,
         consumedMaterials,
-        operationsLogs: operationsLogs.length > 0 ? operationsLogs : [
-          { operation: 'Precision CNC Turning & Profiling', machine: 'CNC Turning Center 01 (CNC-01)', operator: 'Line Operator', timestamp: '10:30 AM' },
-          { operation: 'Deburring & Edge Conditioning', machine: 'Deburring Machine 01 (DBR-01)', operator: 'Line Operator', timestamp: '14:00 PM' },
-          { operation: 'Automotive Component Assembly Station', machine: 'Assembly Station 01 (ASM-01)', operator: 'Line Operator', timestamp: '16:10 PM' }
-        ],
+        operationsLogs,
       };
     }
 
@@ -389,7 +313,7 @@ export class InventoryController {
         sku: mb.material_code,
         status: mb.status,
         quantity: `${Number(mb.quantity)} ${mb.uom || 'kg'}`,
-        supplier: mb.vendor_name || 'Steel Supplier A (SUP-001)',
+        supplier: mb.vendor_name || '-',
         consumedMaterials: [],
         downstreamBatches,
         operationsLogs: [
@@ -450,37 +374,29 @@ export class InventoryController {
 
       const affectedBatches = affectedWos.map(wo => ({
         batchNo: wo.wo_number,
-        date: wo.planned_end ? new Date(wo.planned_end).toISOString().split('T')[0] : '2026-09-09',
+        date: wo.planned_end ? new Date(wo.planned_end).toISOString().split('T')[0] : null,
         qtyConsumed: `${Number(wo.dispensed_quantity)} KG`,
         status: wo.status
       }));
 
-      // Paragraph 3.3: Locate affected finished goods lots in warehouse or WIP
-      const affectedLots: any[] = [];
-      if (affectedWos.some(w => w.wo_number === 'PO-260003' || w.wo_number === 'PO-260001')) {
-        affectedLots.push({ lotNumber: 'FG-260901-001', quantity: 945, status: 'Released & Ready for Dispatch', location: 'Finished Goods Bay (LOC-FG-01)' });
-      }
-      if (affectedWos.some(w => w.wo_number === 'PO-260002')) {
-        affectedLots.push({ lotNumber: 'FG-260902', quantity: 495, status: 'In Intermediate Buffer', location: 'WIP Stage Buffer (LOC-WIP-01)' });
-      }
-
-      // Paragraph 3.4: Identify customer shipments and orders currently in transit
-      const affectedCustomers = affectedLots.length > 0 ? [
-        { name: 'Premier Automotive Motors (OEM-A)', order: 'SO-AUTO-01', dispatchDate: '2026-09-10', status: 'In Transit' }
-      ] : [];
-
-      const riskLevel = cleanLot === 'EN8-260901' 
-        ? 'CONTAINED - Raw heat tractability validated; 945 units isolated in WIP buffer'
-        : 'LOW RISK - All metallurgical and dimensional specs within IATF 16949 tolerance';
+      // Finished-goods impact is derived only from real data: the work orders that consumed this lot.
+      // (No finished-lot, customer or shipment records are linked to raw lots in the schema yet, so none are invented.)
+      const affectedLots: any[] = affectedWos.map(wo => ({
+        lotNumber: wo.wo_number,
+        quantity: Number(wo.completed_quantity || 0),
+        status: wo.status,
+      }));
+      const affectedCustomers: any[] = [];
+      const riskLevel = affectedWos.length > 0
+        ? ('' + affectedWos.length + ' work order(s) consumed this lot - review linked batches')
+        : 'NO DOWNSTREAM USAGE RECORDED';
 
       return {
         rawLot: rb.batch_number,
         material: `${rb.material_name} (${rb.material_code})`,
-        supplier: rb.vendor_name || 'Steel Supplier A (SUP-001)',
+        supplier: rb.vendor_name || '-',
         affectedBatches,
-        affectedFinishedLots: affectedLots.length > 0 ? affectedLots : [
-          { lotNumber: 'FG-260901-001', quantity: 945, status: 'In Quality Hold' }
-        ],
+        affectedFinishedLots: affectedLots,
         affectedCustomers,
         riskLevel
       };
@@ -488,12 +404,12 @@ export class InventoryController {
 
     return {
       rawLot: cleanLot,
-      material: 'Raw Component',
-      supplier: 'Steel Supplier A (SUP-001)',
+      material: '-',
+      supplier: '-',
       affectedBatches: [],
       affectedFinishedLots: [],
       affectedCustomers: [],
-      riskLevel: 'NO DOWNSTREAM DEFECTS DETECTED (Safe)'
+      riskLevel: 'LOT NOT FOUND IN THIS PLANT'
     };
   }
 
@@ -511,7 +427,7 @@ export class InventoryController {
     const logs = await this.plantQuery(
       `SELECT pl.id, pl.timestamp, m.name as machine, m.code as machine_code,
               wo.wo_number, pl.count_good, pl.count_scrap,
-              COALESCE(u.first_name || ' ' || u.last_name, 'Line Operator') as operator
+              COALESCE(u.first_name || ' ' || u.last_name, 'Unknown operator') as operator
        FROM production_logs pl
        JOIN machines m ON pl.machine_id = m.id
        JOIN work_orders wo ON pl.work_order_id = wo.id
@@ -546,16 +462,10 @@ export class InventoryController {
       order: { lotNumber: 'ASC' }
     });
 
-    return balances.map((b, idx) => ({
-      dispatchId: `D00${idx + 1}`,
-      salesOrder: `SO00${idx + 1}`,
-      lotNumber: b.lotNumber,
-      quantity: Number(b.quantity),
-      uom: b.product?.uom || 'PCS',
-      dispatchDate: '2026-09-10',
-      customer: idx === 0 ? 'Premier Automotive Motors (OEM-A)' : 'Continental Dynamics (OEM-B)',
-      status: idx === 0 ? 'Delivered' : 'Ready for Dispatch',
-    }));
+    // There is no shipment/dispatch table yet. The previous code invented sales orders, customers and dates from stock balances,
+    // which showed another industry's customers in every plant. Return nothing until real dispatch records exist.
+    void balances;
+    return [];
   }
 
   // =========================================================================
@@ -771,10 +681,10 @@ export class InventoryController {
           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, true, 'PASS', $17, $18, NOW(), $19, $20)`,
           [
             cleanSn, unit.work_order_id, operationNo, operationName, workCenter, machineId,
-            comp.code, comp.name, comp.lot || comp.code, comp.supplierCode || 'SUP-MECH-02', comp.supplierName || 'Tier-1 Supplier', comp.location || 'WH-RAW',
-            operatorUsername || 'operator1', operatorSignature || 'Line Operator',
-            inspectorUsername || 'supervisor', inspectorSignature || 'Quality Supervisor',
-            inspectionText || 'Inspection verified', JSON.stringify(parameters || {}),
+            comp.code, comp.name, comp.lot || comp.code, comp.supplierCode || '-', comp.supplierName || '-', comp.location || '-',
+            operatorUsername || '-', operatorSignature || '-',
+            inspectorUsername || '-', inspectorSignature || '-',
+            inspectionText || '-', JSON.stringify(parameters || {}),
             plantId, orgId
           ]
         );

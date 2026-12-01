@@ -35,7 +35,7 @@ export class DowntimeController {
     return {
       id: e.id,
       machineId: e.machineId,
-      machineCode: e.machine?.code || 'MOCK-MC',
+      machineCode: e.machine?.code || '',
       reasonCode: e.reasonCode,
       startedAt: e.startedAt,
       endedAt: e.endedAt || undefined,
@@ -102,12 +102,14 @@ export class DowntimeController {
 
   @Get('analytics/reasons')
   async getDowntimeReasonsAnalytics() {
-    return [
-      { name: 'Mechanical Breakdown', durationHours: 14.5 },
-      { name: 'Nozzle Clog', durationHours: 8.2 },
-      { name: 'Feeder Jam', durationHours: 5.4 },
-      { name: 'Material Shortage', durationHours: 4.1 },
-      { name: 'Scheduled Setup/Changeover', durationHours: 12.0 },
-    ];
+    // Real durations (hours) per reason code for the active plant only; open events count up to now.
+    const ids = await this.plantMachineIds();
+    if (!ids.length) return [];
+    const rows = await this.downtimeRepository.manager.query(
+      `SELECT reason_code AS name,
+              ROUND(SUM(EXTRACT(EPOCH FROM (COALESCE(ended_at, now()) - started_at)) / 3600.0)::numeric, 2) AS hours
+         FROM downtime_events WHERE machine_id = ANY($1::uuid[])
+        GROUP BY reason_code ORDER BY hours DESC`, [ids]);
+    return rows.map((r: any) => ({ name: r.name, durationHours: Number(r.hours) }));
   }
 }

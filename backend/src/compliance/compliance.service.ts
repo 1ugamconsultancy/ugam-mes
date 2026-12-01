@@ -1,4 +1,4 @@
-import { currentAccess } from '../auth/access-context';
+import { currentAccess, currentPlant } from '../auth/access-context';
 /**
  * ============================================================================
  * FILE: backend/src/compliance/compliance.service.ts
@@ -121,7 +121,7 @@ export class ComplianceService {
     return this.signatureRepository.manager.transaction(async manager => {
       const saved = await manager.getRepository(ElectronicSignature).save(signature);
       const audit = manager.getRepository(AuditTrail);
-      await audit.save(audit.create({ userId: user.id, username: user.username, action: 'ELECTRONIC_SIGNATURE',
+      await audit.save(audit.create({ userId: user.id, username: user.username, action: 'ELECTRONIC_SIGNATURE', plantId: actor.plantId || user.plantId || null,
         oldValue: null, newValue: `Signed with meaning: "${meaning}"`, reason: `Signature verification completed: ${meaning}` }));
       return saved;
     });
@@ -163,7 +163,10 @@ export class ComplianceService {
    * @returns {Promise<AuditTrail>}
    */
   private async logAuditInternal(userId: string, username: string, action: string, oldValue: string, newValue: string, reason: string): Promise<AuditTrail> {
+    let plantId: string | null = null;
+    try { plantId = currentAccess().plantId || null; } catch { /* system context */ }
     const entry = this.auditRepository.create({
+      plantId,
       userId: userId || null,
       username: username || 'System',
       action,
@@ -183,6 +186,7 @@ export class ComplianceService {
    */
   async getAuditLogs(): Promise<any[]> {
     const logs = await this.auditRepository.find({
+      where: { plantId: currentPlant() },
       relations: ['user'],
       order: { timestamp: 'DESC' },
       take: 100
@@ -207,7 +211,7 @@ export class ComplianceService {
         username: fullName,
         userRole: role,
         action: log.action,
-        ipAddress: roleIpMap[role] || '192.168.1.101',
+        ipAddress: '-',
         details: log.reason || (log.newValue ? `Value: ${log.newValue}` : `Executed action: ${log.action}`),
         oldValue: log.oldValue,
         newValue: log.newValue,
@@ -228,6 +232,7 @@ export class ComplianceService {
    */
   async getDeviations(): Promise<any[]> {
     const deviations = await this.deviationRepository.find({
+      where: { plantId: currentPlant() },
       relations: ['workOrder', 'reporter', 'resolver'],
       order: { reportedAt: 'DESC' }
     });
@@ -236,7 +241,7 @@ export class ComplianceService {
       const ncrMatch = d.title.match(/NCR\d+/i);
       const code = ncrMatch ? `DEV-2026-${ncrMatch[0].replace(/NCR/i, '').padStart(3, '0')}` : `DEV-2026-${String(index + 1).padStart(3, '0')}`;
       
-      const reporterName = d.reporter ? `${d.reporter.firstName} ${d.reporter.lastName}`.trim() : 'Himanee-Op Savadatti';
+      const reporterName = d.reporter ? `${d.reporter.firstName} ${d.reporter.lastName}`.trim() : 'Unknown user';
       const resolverName = d.resolver ? `${d.resolver.firstName} ${d.resolver.lastName}`.trim() : null;
 
       return {
@@ -250,8 +255,8 @@ export class ComplianceService {
         category: d.category,
         reportedBy: {
           name: reporterName,
-          username: d.reporter?.username || 'operator1',
-          role: d.reporter?.role || 'OPERATOR'
+          username: d.reporter?.username || null,
+          role: d.reporter?.role || null
         },
         reporter: d.reporter ? {
           firstName: d.reporter.firstName,
@@ -286,6 +291,7 @@ export class ComplianceService {
    */
   async reportDeviation(userId: string, dto: Partial<Deviation>): Promise<Deviation> {
     const deviation = this.deviationRepository.create({
+      plantId: currentPlant(),
       workOrderId: dto.workOrderId || null,
       title: dto.title,
       description: dto.description,
@@ -317,7 +323,7 @@ export class ComplianceService {
    * @throws {NotFoundException} If deviation does not exist.
    */
   async resolveDeviation(userId: string, id: string, dto: { investigationDetails: string, rootCause: string }): Promise<Deviation> {
-    const deviation = await this.deviationRepository.findOneBy({ id });
+    const deviation = await this.deviationRepository.findOneBy({ id, plantId: currentPlant() });
     if (!deviation) {
       throw new NotFoundException(`Deviation with ID ${id} not found`);
     }
@@ -349,6 +355,7 @@ export class ComplianceService {
    */
   async getCapas(): Promise<any[]> {
     const capas = await this.capaRepository.find({
+      where: { plantId: currentPlant() },
       relations: ['deviation', 'assignee'],
       order: { createdAt: 'DESC' }
     });
@@ -356,8 +363,8 @@ export class ComplianceService {
     return capas.map((c, index) => {
       const code = `CAPA-2026-${String(index + 1).padStart(3, '0')}`;
       const devMatch = c.deviation?.title?.match(/NCR\d+/i);
-      const devCode = devMatch ? `DEV-${devMatch[0]}` : (c.deviation ? `DEV-${c.deviation.id.substring(0, 8).toUpperCase()}` : 'DEV-2026-001');
-      const assigneeName = c.assignee ? `${c.assignee.firstName} ${c.assignee.lastName} (${c.assignee.role})` : 'Venugopal Savadatti (PRODUCTION_MANAGER)';
+      const devCode = devMatch ? `DEV-${devMatch[0]}` : (c.deviation ? `DEV-${c.deviation.id.substring(0, 8).toUpperCase()}` : '-');
+      const assigneeName = c.assignee ? `${c.assignee.firstName} ${c.assignee.lastName} (${c.assignee.role})` : 'Unassigned';
 
       return {
         id: c.id,
@@ -381,7 +388,7 @@ export class ComplianceService {
         completedDate: c.completedDate,
         status: c.status,
         verificationDetails: c.verificationDetails,
-        verifiedBy: c.status === 'COMPLETED' ? 'Venu-Quality Savadatti (QUALITY_ENGINEER)' : null,
+        verifiedBy: c.status === 'COMPLETED' ? (c.assignee ? `${c.assignee.firstName} ${c.assignee.lastName}`.trim() : 'Verified') : null,
         createdAt: c.createdAt,
       };
     });
@@ -398,6 +405,7 @@ export class ComplianceService {
    */
   async createCapa(userId: string, dto: Partial<Capa>): Promise<Capa> {
     const capa = this.capaRepository.create({
+      plantId: currentPlant(),
       deviationId: dto.deviationId || null,
       title: dto.title,
       actionType: dto.actionType,
@@ -428,7 +436,7 @@ export class ComplianceService {
    * @throws {NotFoundException} If CAPA record is not found.
    */
   async completeCapa(userId: string, id: string, verificationDetails: string): Promise<Capa> {
-    const capa = await this.capaRepository.findOneBy({ id });
+    const capa = await this.capaRepository.findOneBy({ id, plantId: currentPlant() });
     if (!capa) {
       throw new NotFoundException(`CAPA with ID ${id} not found`);
     }
@@ -456,13 +464,14 @@ export class ComplianceService {
    */
   async getChangeControls(): Promise<any[]> {
     const ccs = await this.changeControlRepository.find({
+      where: { plantId: currentPlant() },
       relations: ['initiator', 'approver'],
       order: { createdAt: 'DESC' }
     });
 
     return ccs.map((cc, index) => {
       const code = `CC-2026-${String(index + 1).padStart(3, '0')}`;
-      const initiatorName = cc.initiator ? `${cc.initiator.firstName} ${cc.initiator.lastName}`.trim() : 'Venu-Quality Savadatti';
+      const initiatorName = cc.initiator ? `${cc.initiator.firstName} ${cc.initiator.lastName}`.trim() : 'Unknown user';
       const approverName = cc.approver ? `${cc.approver.firstName} ${cc.approver.lastName}`.trim() : null;
 
       return {
@@ -479,7 +488,7 @@ export class ComplianceService {
           name: initiatorName,
           username: cc.initiator.username,
           role: cc.initiator.role,
-        } : { name: initiatorName, username: 'quality1', role: 'QUALITY_ENGINEER' },
+        } : { name: initiatorName, username: null, role: null },
         creator: { name: initiatorName },
         approvedBy: cc.approvedBy,
         approver: cc.approver ? {
@@ -505,6 +514,7 @@ export class ComplianceService {
    */
   async initiateChangeControl(userId: string, dto: Partial<ChangeControl>): Promise<ChangeControl> {
     const cc = this.changeControlRepository.create({
+      plantId: currentPlant(),
       title: dto.title,
       description: dto.description,
       reasonForChange: dto.reasonForChange,
@@ -534,7 +544,7 @@ export class ComplianceService {
    * @throws {NotFoundException} If change control record does not exist.
    */
   async approveChangeControl(userId: string, id: string, approvalStatus: 'APPROVED' | 'REJECTED', impactAssessment?: string): Promise<ChangeControl> {
-    const cc = await this.changeControlRepository.findOneBy({ id });
+    const cc = await this.changeControlRepository.findOneBy({ id, plantId: currentPlant() });
     if (!cc) {
       throw new NotFoundException(`Change Control with ID ${id} not found`);
     }
@@ -562,13 +572,14 @@ export class ComplianceService {
    */
   async getDocuments(): Promise<any[]> {
     const docs = await this.documentRepository.find({
+      where: { plantId: currentPlant() },
       relations: ['creator', 'approver'],
       order: { documentNumber: 'ASC' }
     });
 
     return docs.map((doc) => {
-      const creatorName = doc.creator ? `${doc.creator.firstName} ${doc.creator.lastName}`.trim() : 'Venugopal Savadatti';
-      const approverName = doc.approver ? `${doc.approver.firstName} ${doc.approver.lastName}`.trim() : 'Himanee Savadatti';
+      const creatorName = doc.creator ? `${doc.creator.firstName} ${doc.creator.lastName}`.trim() : 'Unknown user';
+      const approverName = doc.approver ? `${doc.approver.firstName} ${doc.approver.lastName}`.trim() : 'Pending approval';
 
       return {
         id: doc.id,
@@ -584,12 +595,12 @@ export class ComplianceService {
         createdBy: creatorName,
         creator: {
           name: creatorName,
-          role: doc.creator?.role || 'PRODUCTION_MANAGER',
+          role: doc.creator?.role || null,
         },
         approvedBy: approverName,
         approver: {
           name: approverName,
-          role: doc.approver?.role || 'ADMIN',
+          role: doc.approver?.role || null,
         },
         createdAt: doc.createdAt,
       };
@@ -607,6 +618,7 @@ export class ComplianceService {
    */
   async uploadDocument(userId: string, dto: Partial<DocumentManagement>): Promise<DocumentManagement> {
     const doc = this.documentRepository.create({
+      plantId: currentPlant(),
       documentNumber: dto.documentNumber,
       title: dto.title,
       version: dto.version || '1.0',

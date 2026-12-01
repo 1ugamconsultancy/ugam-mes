@@ -178,7 +178,7 @@ export class GoodsReceipt {
   @Column({ name: 'coa_attachment', length: 255, nullable: true })
   coaAttachment: string;
 
-  @Column({ name: 'po_number', length: 100, nullable: true, default: 'PO-PUR-9901' })
+  @Column({ name: 'po_number', length: 100, nullable: true })
   poNumber: string;
 
   @Column({ name: 'coa_status', length: 50, nullable: true, default: 'APPROVED' })

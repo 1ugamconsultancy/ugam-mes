@@ -59,6 +59,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           await this.autoEnsurePharmaPlantAndUsers();
           await this.runReportingMigration();
           await this.runPlcMigration();
+          await this.runPlantScopeMigration();
         } catch (seedErr: any) {
           // Seeding problems must not take the whole database offline.
           console.error('Startup seeding failed (database remains online):', seedErr?.message || seedErr);
@@ -250,6 +251,51 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     } catch (err: any) {
       console.error('Error applying reporting migration:', err?.message || err);
     }
+  }
+
+  /** Plant scoping for compliance records and GRNs; creates the missing document table. Idempotent, re-runs backfill each start. */
+  public async runPlantScopeMigration() {
+    const statements = [
+      'ALTER TABLE public.audit_trail ADD COLUMN IF NOT EXISTS plant_id uuid',
+      'ALTER TABLE public.deviations ADD COLUMN IF NOT EXISTS plant_id uuid',
+      'ALTER TABLE public.capas ADD COLUMN IF NOT EXISTS plant_id uuid',
+      'ALTER TABLE public.change_controls ADD COLUMN IF NOT EXISTS plant_id uuid',
+      'ALTER TABLE public.goods_receipts ADD COLUMN IF NOT EXISTS plant_id uuid',
+      'ALTER TABLE public.goods_receipts ADD COLUMN IF NOT EXISTS organization_id uuid',
+      `CREATE TABLE IF NOT EXISTS public.document_management (
+         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+         plant_id uuid,
+         document_number varchar(100) NOT NULL,
+         title varchar(255) NOT NULL,
+         version varchar(20) NOT NULL,
+         document_type varchar(50) NOT NULL,
+         file_path varchar(255),
+         status varchar(50) NOT NULL DEFAULT 'DRAFT',
+         effective_date date,
+         created_by uuid NOT NULL,
+         approved_by uuid,
+         created_at timestamptz NOT NULL DEFAULT now(),
+         UNIQUE (plant_id, document_number)
+       )`,
+      'CREATE INDEX IF NOT EXISTS idx_audit_trail_plant ON public.audit_trail (plant_id, "timestamp" DESC)',
+      'CREATE INDEX IF NOT EXISTS idx_deviations_plant ON public.deviations (plant_id)',
+      'CREATE INDEX IF NOT EXISTS idx_capas_plant ON public.capas (plant_id)',
+      'CREATE INDEX IF NOT EXISTS idx_change_controls_plant ON public.change_controls (plant_id)',
+      'CREATE INDEX IF NOT EXISTS idx_goods_receipts_plant ON public.goods_receipts (plant_id)',
+      // backfill (only rows not yet stamped)
+      'UPDATE public.audit_trail a SET plant_id = u.plant_id FROM public.users u WHERE a.plant_id IS NULL AND a.user_id = u.id AND u.plant_id IS NOT NULL',
+      'UPDATE public.deviations d SET plant_id = wo.plant_id FROM public.work_orders wo WHERE d.plant_id IS NULL AND d.work_order_id = wo.id',
+      'UPDATE public.deviations d SET plant_id = u.plant_id FROM public.users u WHERE d.plant_id IS NULL AND d.reported_by = u.id AND u.plant_id IS NOT NULL',
+      'UPDATE public.capas c SET plant_id = d.plant_id FROM public.deviations d WHERE c.plant_id IS NULL AND c.deviation_id = d.id',
+      'UPDATE public.capas c SET plant_id = u.plant_id FROM public.users u WHERE c.plant_id IS NULL AND c.assigned_to = u.id AND u.plant_id IS NOT NULL',
+      'UPDATE public.change_controls c SET plant_id = u.plant_id FROM public.users u WHERE c.plant_id IS NULL AND c.initiated_by = u.id AND u.plant_id IS NOT NULL',
+      'UPDATE public.goods_receipts g SET plant_id = m.plant_id FROM public.material_master m WHERE g.plant_id IS NULL AND g.material_id = m.id',
+      'UPDATE public.goods_receipts g SET organization_id = p.organization_id FROM public.plants p WHERE g.organization_id IS NULL AND g.plant_id = p.id',
+    ];
+    for (const sql of statements) {
+      try { await this.pool.query(sql); } catch (e: any) { console.warn('Plant scope migration note:', e.message); }
+    }
+    console.log('✅ Plant scoping migration (compliance, GRN) ready');
   }
 
   /** Additive schema for the PLC Connect page (connections, tags, audit). Idempotent. */

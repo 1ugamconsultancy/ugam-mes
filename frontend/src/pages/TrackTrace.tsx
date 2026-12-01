@@ -567,49 +567,19 @@ export default function TrackTrace() {
                 </div>
                 
                 <div className="space-y-1.5 text-left overflow-y-auto max-h-[160px] pr-1">
-                  <div className="flex items-center justify-between p-1.5 hover:bg-slate-50 dark:hover:bg-slate-700/30 rounded-lg transition border border-transparent hover:border-slate-200 dark:hover:border-slate-700">
-                    <div className="flex items-center gap-2.5">
-                      <Clock size={13} className="text-slate-400" />
-                      <div>
-                        <strong className="text-xs font-bold text-slate-900 dark:text-white block">Batch PO-260002</strong>
-                        <span className="text-[10px] text-slate-400">Machining & profiling completed</span>
+                  {events.length === 0 && <p className="text-[11px] text-slate-400 py-2">No production events recorded for this plant yet.</p>}
+                  {events.slice(0, 6).map((e: any) => (
+                    <div key={e.id} className="flex items-center justify-between p-1.5 hover:bg-slate-50 dark:hover:bg-slate-700/30 rounded-lg transition border border-transparent hover:border-slate-200 dark:hover:border-slate-700">
+                      <div className="flex items-center gap-2.5">
+                        <Clock size={13} className="text-slate-400" />
+                        <div>
+                          <strong className="text-xs font-bold text-slate-900 dark:text-white block">{e.title}</strong>
+                          <span className="text-[10px] text-slate-400">{e.description}</span>
+                        </div>
                       </div>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${e.status === 'Exception' ? 'bg-rose-500/10 text-rose-500' : 'bg-emerald-500/10 text-emerald-500'}`}>{e.status}</span>
                     </div>
-                    <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-500 text-[10px] font-bold">Completed</span>
-                  </div>
-
-                  <div className="flex items-center justify-between p-1.5 hover:bg-slate-50 dark:hover:bg-slate-700/30 rounded-lg transition border border-transparent hover:border-slate-200 dark:hover:border-slate-700">
-                    <div className="flex items-center gap-2.5">
-                      <Clock size={13} className="text-slate-400" />
-                      <div>
-                        <strong className="text-xs font-bold text-slate-900 dark:text-white block">Serial FG-260901-001</strong>
-                        <span className="text-[10px] text-slate-400">Stored at Finished Goods Bay (LOC-FG-01)</span>
-                      </div>
-                    </div>
-                    <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-500 text-[10px] font-bold">Completed</span>
-                  </div>
-
-                  <div className="flex items-center justify-between p-1.5 hover:bg-slate-50 dark:hover:bg-slate-700/30 rounded-lg transition border border-transparent hover:border-slate-200 dark:hover:border-slate-700">
-                    <div className="flex items-center gap-2.5">
-                      <Clock size={13} className="text-slate-400" />
-                      <div>
-                        <strong className="text-xs font-bold text-slate-900 dark:text-white block">Batch PO-260003</strong>
-                        <span className="text-[10px] text-slate-400">Shipped to Premier Automotive Motors (OEM-A)</span>
-                      </div>
-                    </div>
-                    <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-500 text-[10px] font-bold">Completed</span>
-                  </div>
-
-                  <div className="flex items-center justify-between p-1.5 hover:bg-slate-50 dark:hover:bg-slate-700/30 rounded-lg transition border border-transparent hover:border-slate-200 dark:hover:border-slate-700">
-                    <div className="flex items-center gap-2.5">
-                      <Clock size={13} className="text-slate-400" />
-                      <div>
-                        <strong className="text-xs font-bold text-slate-900 dark:text-white block">Batch WO-2026-001</strong>
-                        <span className="text-[10px] text-slate-400">CNC Turning & Profiling started</span>
-                      </div>
-                    </div>
-                    <span className="px-2 py-0.5 rounded bg-blue-500/10 text-blue-500 text-[10px] font-bold">In Progress</span>
-                  </div>
+                  ))}
                 </div>
               </div>
 
@@ -617,33 +587,20 @@ export default function TrackTrace() {
               <div className="bg-white dark:bg-slate-800 border-2 border-[#174A7C]/25 dark:border-[#174A7C]/35 rounded-xl p-3 shadow-sm flex flex-col justify-between">
                 <div className="flex justify-between items-center mb-2">
                   <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-widest text-left">Active Trace Alerts</h3>
-                  <span className="text-[10px] text-rose-500 font-bold px-2 py-0.5 bg-rose-500/10 rounded">3 Live Notices</span>
+                  <span className="text-[10px] text-rose-500 font-bold px-2 py-0.5 bg-rose-500/10 rounded">{events.filter((e: any) => e.status === 'Exception').length} Open Exception(s)</span>
                 </div>
                 
                 <div className="space-y-1.5 text-left overflow-y-auto max-h-[160px] pr-1">
-                  <div className="p-2 bg-rose-500/5 dark:bg-rose-900/10 border border-rose-500/20 rounded-lg flex items-start gap-2">
-                    <AlertCircle className="text-rose-500 mt-0.5 shrink-0" size={14} />
-                    <div>
-                      <strong className="text-xs font-bold text-slate-900 dark:text-white block">QC Exception - NCR001</strong>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400">Heat treatment furnace HT-01 pyrometer temp variance spike.</p>
+                  {events.filter((e: any) => e.status === 'Exception').length === 0 && <p className="text-[11px] text-slate-400 py-2">No open exceptions for this plant.</p>}
+                  {events.filter((e: any) => e.status === 'Exception').slice(0, 5).map((e: any) => (
+                    <div key={e.id} className="p-2 bg-rose-500/5 dark:bg-rose-900/10 border border-rose-500/20 rounded-lg flex items-start gap-2">
+                      <AlertCircle className="text-rose-500 mt-0.5 shrink-0" size={14} />
+                      <div>
+                        <strong className="text-xs font-bold text-slate-900 dark:text-white block">{e.title}</strong>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">{e.description}</p>
+                      </div>
                     </div>
-                  </div>
-
-                  <div className="p-2 bg-amber-500/5 dark:bg-amber-900/10 border border-amber-500/20 rounded-lg flex items-start gap-2">
-                    <AlertCircle className="text-amber-500 mt-0.5 shrink-0" size={14} />
-                    <div>
-                      <strong className="text-xs font-bold text-slate-900 dark:text-white block">Shipment delay - S-22</strong>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400">Shipment D002 delayed by 2 hours due to truck check.</p>
-                    </div>
-                  </div>
-
-                  <div className="p-2 bg-emerald-500/5 dark:bg-emerald-900/10 border border-emerald-500/20 rounded-lg flex items-start gap-2">
-                    <CheckCircle2 className="text-emerald-500 mt-0.5 shrink-0" size={14} />
-                    <div>
-                      <strong className="text-xs font-bold text-slate-900 dark:text-white block">FG-260901 Dispatched</strong>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400">Shipment D001 delivered to Premier Automotive Motors (OEM-A).</p>
-                    </div>
-                  </div>
+                  ))}
                 </div>
               </div>
             </div>
@@ -863,18 +820,18 @@ export default function TrackTrace() {
                                 materialName: c.productName,
                                 materialCode: c.sku,
                                 lotNumber: c.lotNumber,
-                                heatNumber: 'HEAT-88412-A',
+                                heatNumber: '-',
                                 supplierName: c.supplier,
-                                poNumber: 'PO-PUR-9901',
-                                grnNumber: 'GRN-2026-001',
-                                coaStatus: 'APPROVED',
-                                dispensedQuantity: c.quantityConsumed || '450 KG',
-                                uom: 'KG',
-                                scaleId: 'SCALE-01',
-                                operatorName: 'Line Operator',
-                                witnessName: 'QA Supervisor',
-                                tareWeight: 150.0,
-                                netWeight: 450.0
+                                poNumber: '-',
+                                grnNumber: '-',
+                                coaStatus: 'UNKNOWN',
+                                dispensedQuantity: c.quantityConsumed || '-',
+                                uom: '',
+                                scaleId: '-',
+                                operatorName: '-',
+                                witnessName: '-',
+                                tareWeight: 0,
+                                netWeight: 0
                               }))
                           ).map((rm: any, idx: number) => (
                             <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
@@ -911,10 +868,10 @@ export default function TrackTrace() {
                               </td>
                               <td className="p-2.5 text-[10px]">
                                 <span className="text-slate-700 dark:text-slate-300 block">
-                                  Op: <strong className="text-slate-900 dark:text-white">{rm.operatorName || 'Line Operator'}</strong>
+                                  Op: <strong className="text-slate-900 dark:text-white">{rm.operatorName || '-'}</strong>
                                 </span>
                                 <span className="text-slate-400 block">
-                                  Witness: <strong className="text-emerald-500">{rm.witnessName || 'QA Supervisor'}</strong>
+                                  Witness: <strong className="text-emerald-500">{rm.witnessName || '-'}</strong>
                                 </span>
                               </td>
                               <td className="p-2.5 text-center">

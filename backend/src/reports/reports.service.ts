@@ -199,8 +199,8 @@ export class ReportsService {
     try {
       const actor = currentAccess();
       await this.db.query(
-        'INSERT INTO audit_trail(id, user_id, username, action, new_value, reason, timestamp) VALUES($1,$2,$3,$4,$5,$6,now())',
-        [randomUUID(), actor.sub, actor.username, action, JSON.stringify({ type, params: q }), `Report ${reportId}`]);
+        'INSERT INTO audit_trail(id, user_id, username, action, new_value, reason, timestamp, plant_id) VALUES($1,$2,$3,$4,$5,$6,now(),$7)',
+        [randomUUID(), actor.sub, actor.username, action, JSON.stringify({ type, params: q }), `Report ${reportId}`, actor.plantId || null]);
     } catch { /* auditing must never block a report */ }
   }
 

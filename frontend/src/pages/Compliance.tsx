@@ -603,9 +603,9 @@ export default function Compliance() {
               <tbody className="divide-y divide-slate-200 dark:divide-slate-700/50 text-sm dark:text-slate-300">
                 {deviations.map((d) => {
                   const code = d.deviationCode || (d.title?.match(/NCR\d+/i)?.[0] ? `DEV-${d.title.match(/NCR\d+/i)?.[0]}` : `DEV-${d.id.substring(0, 8).toUpperCase()}`);
-                  const reporterName = d.reportedBy?.name || (d.reporter ? `${d.reporter.firstName || ''} ${d.reporter.lastName || ''}`.trim() : 'Himanee-Op Savadatti');
+                  const reporterName = d.reportedBy?.name || (d.reporter ? `${d.reporter.firstName || ''} ${d.reporter.lastName || ''}`.trim() : 'Unknown user');
                   const reporterRole = d.reportedBy?.role || d.reporter?.role || 'OPERATOR';
-                  const resolverName = d.resolverName || (d.resolver ? `${d.resolver.firstName || ''} ${d.resolver.lastName || ''}`.trim() : (d.resolvedBy ? 'Venu-Quality Savadatti' : null));
+                  const resolverName = d.resolverName || (d.resolver ? `${d.resolver.firstName || ''} ${d.resolver.lastName || ''}`.trim() : (d.resolvedBy ? 'Recorded' : null));
                   const resolverRole = d.resolver?.role || 'QUALITY_ENGINEER';
 
                   return (
@@ -843,8 +843,8 @@ export default function Compliance() {
                 {capas.map((c) => {
                   const code = c.capaCode || `CAPA-2026-${c.id.substring(0, 4).toUpperCase()}`;
                   const devCode = c.deviationCode || (c.deviation?.title?.match(/NCR\d+/i)?.[0] ? `DEV-${c.deviation.title.match(/NCR\d+/i)?.[0]}` : 'DEV-2026-001');
-                  const ownerName = c.assignedTo || (c.assignee ? `${c.assignee.firstName} ${c.assignee.lastName} (${c.assignee.role})` : 'Venugopal Savadatti (Production Manager)');
-                  const verifiedBy = c.verifiedBy || (c.status === 'COMPLETED' ? 'Venu-Quality Savadatti (QA Engineer)' : null);
+                  const ownerName = c.assignedTo || (c.assignee ? `${c.assignee.firstName} ${c.assignee.lastName} (${c.assignee.role})` : 'Unassigned');
+                  const verifiedBy = c.verifiedBy || (c.status === 'COMPLETED' ? 'Verified' : null);
 
                   return (
                     <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
@@ -951,7 +951,7 @@ export default function Compliance() {
                   <div>
                     <label className="block text-xs font-semibold text-slate-400 mb-1">Assigned Maintenance Tech</label>
                     <input
-                      type="text" required value={capaAssign} onChange={(e) => setCapaAssign(e.target.value)} placeholder="e.g. Venugopal Savadatti"
+                      type="text" required value={capaAssign} onChange={(e) => setCapaAssign(e.target.value)} placeholder="Assignee name"
                       className="w-full bg-slate-50 dark:bg-slate-900 border dark:border-slate-700 rounded p-2 text-sm dark:text-white text-slate-800"
                     />
                   </div>
@@ -1027,9 +1027,9 @@ export default function Compliance() {
               <tbody className="divide-y divide-slate-200 dark:divide-slate-700/50 text-sm dark:text-slate-300">
                 {changes.map((cc) => {
                   const code = cc.changeCode || `CC-2026-${cc.id.substring(0, 4).toUpperCase()}`;
-                  const initiatorName = cc.initiator?.name || cc.creator?.name || 'Venu-Quality Savadatti';
+                  const initiatorName = cc.initiator?.name || cc.creator?.name || 'Unknown user';
                   const initiatorRole = cc.initiator?.role || 'QUALITY_ENGINEER';
-                  const approverName = cc.approverName || (cc.approver ? `${cc.approver.name || ''}`.trim() : (cc.approvedBy ? 'Venugopal Savadatti' : null));
+                  const approverName = cc.approverName || (cc.approver ? `${cc.approver.name || ''}`.trim() : (cc.approvedBy ? 'Recorded' : null));
                   const approverRole = cc.approver?.role || 'PRODUCTION_MANAGER';
                   const isApproved = cc.status === 'APPROVED';
 
@@ -1202,8 +1202,8 @@ export default function Compliance() {
                 {documents.map((doc) => {
                   const code = doc.documentCode || doc.documentNumber || 'SOP-001';
                   const category = doc.category || doc.documentType || 'SOP';
-                  const creatorName = doc.createdBy || doc.creator?.name || 'Venugopal Savadatti';
-                  const approverName = doc.approvedBy || doc.approver?.name || 'Himanee Savadatti';
+                  const creatorName = doc.createdBy || doc.creator?.name || 'Unknown user';
+                  const approverName = doc.approvedBy || doc.approver?.name || 'Pending approval';
 
                   return (
                     <tr key={doc.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">

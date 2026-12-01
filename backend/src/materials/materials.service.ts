@@ -642,13 +642,13 @@ export class MaterialsService {
         status: batch.status,
         manufacturingDate: batch.manufacturingDate,
         expiryDate: batch.expiryDate,
-        vendorName: batch.material?.vendor?.vendorName || 'Bharat Forge & Steel Ltd',
-        vendorCode: batch.material?.vendor?.vendorCode || 'SUP-001',
-        poNumber: batch.goodsReceipt?.poNumber || 'PO-PUR-9901',
-        grnNumber: batch.goodsReceipt?.grnNumber || 'GRN-2026-001',
-        coaStatus: batch.goodsReceipt?.coaStatus || 'APPROVED',
-        storageLocation: inv?.storageLocation ? `${inv.storageLocation.code} (${inv.storageLocation.area})` : 'Raw Material Bay (LOC-RM-01)',
-        locationCode: inv?.storageLocation?.code || 'LOC-RM-01',
+        vendorName: batch.material?.vendor?.vendorName || '-',
+        vendorCode: batch.material?.vendor?.vendorCode || '-',
+        poNumber: batch.goodsReceipt?.poNumber || '-',
+        grnNumber: batch.goodsReceipt?.grnNumber || '-',
+        coaStatus: batch.goodsReceipt?.coaStatus || 'UNKNOWN',
+        storageLocation: inv?.storageLocation ? `${inv.storageLocation.code} (${inv.storageLocation.area})` : '-',
+        locationCode: inv?.storageLocation?.code || '',
       };
     }
 
