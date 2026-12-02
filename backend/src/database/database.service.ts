@@ -60,6 +60,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           await this.runReportingMigration();
           await this.runPlcMigration();
           await this.runPlantScopeMigration();
+          await this.runQuarterlyDemoSeed();
         } catch (seedErr: any) {
           // Seeding problems must not take the whole database offline.
           console.error('Startup seeding failed (database remains online):', seedErr?.message || seedErr);
@@ -296,6 +297,205 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       try { await this.pool.query(sql); } catch (e: any) { console.warn('Plant scope migration note:', e.message); }
     }
     console.log('✅ Plant scoping migration (compliance, GRN) ready');
+  }
+
+  /**
+   * Idempotent 90-day (quarterly) operational seed for Production Summary, OEE, and Downtime reports.
+   * Only populates a plant when it has fewer than 30 verified production logs or 15 downtime events in the last 95 days.
+   */
+  public async runQuarterlyDemoSeed() {
+    try {
+      const plants = (await this.pool.query('SELECT id, name, code, organization_id FROM plants ORDER BY code')).rows;
+      const nowMs = Date.now();
+      const cutoffMs = nowMs - 5 * 60_000;
+      const DAYS = 90;
+      // 3 IST shifts (UTC+5:30): Shift A 06:00-14:00, Shift B 14:00-22:00, Shift C 22:00-06:00
+      // Representative log offsets from UTC midnight of the shift date:
+      // 10:00 IST = 04:30 UTC, 18:00 IST = 12:30 UTC, 02:00 IST (+1d) = 20:30 UTC
+      const shiftLogOffsetsMin = [270, 750, 1230];
+      const shiftStartOffsetsMin = [30, 510, 990]; // 06:00, 14:00, 22:00 IST in UTC minutes from 00:00 UTC
+
+      const todayUtc = new Date();
+      todayUtc.setUTCHours(0, 0, 0, 0);
+
+      const hash = (a: number, b: number, c: number) => {
+        const x = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453;
+        return x - Math.floor(x);
+      };
+
+      for (const plant of plants) {
+        const wos = (await this.pool.query(
+          `SELECT id, wo_number FROM work_orders WHERE plant_id = $1 AND status = 'IN_PROGRESS' ORDER BY wo_number`,
+          [plant.id],
+        )).rows;
+        if (!wos.length) continue;
+
+        const machines = (await this.pool.query(
+          `SELECT m.id, m.code, e.capacity_per_shift
+             FROM machines m
+             JOIN lines l ON l.id = m.line_id
+             JOIN areas a ON a.id = l.area_id
+             JOIN equipment_master e ON e.equipment_id = m.code AND e.plant_id = a.plant_id
+            WHERE a.plant_id = $1 AND COALESCE(e.oee_applicable, 'Y') <> 'N' AND e.capacity_per_shift > 0
+            ORDER BY m.code`,
+          [plant.id],
+        )).rows;
+        if (!machines.length) continue;
+
+        const users = (await this.pool.query(
+          `SELECT id, role FROM users WHERE plant_id = $1 AND is_active = true ORDER BY role`,
+          [plant.id],
+        )).rows;
+        const operatorId = (users.find((u: any) => u.role === 'OPERATOR') || users[0])?.id || null;
+        const approverId = (users.find((u: any) => u.role === 'SUPERVISOR' || u.role === 'ADMIN' || u.role === 'PRODUCTION_MANAGER') || users[0])?.id || null;
+
+        const isPharma = /pharma/i.test(`${plant.name} ${plant.code}`);
+        const seatWo = wos.find((w: any) => /seat/i.test(w.wo_number));
+        const regularWos = wos.filter((w: any) => w !== seatWo);
+
+        // 1. Production logs (90 days x 3 shifts x machines)
+        const prodCheck = await this.pool.query(
+          `SELECT count(*)::int AS n FROM production_logs
+            WHERE plant_id = $1 AND evidence_verified = true AND timestamp >= NOW() - INTERVAL '95 days'`,
+          [plant.id],
+        );
+        if (prodCheck.rows[0].n < 30) {
+          const woIds: string[] = [];
+          const machIds: string[] = [];
+          const opIds: (string | null)[] = [];
+          const goods: number[] = [];
+          const scraps: number[] = [];
+          const timestamps: string[] = [];
+
+          for (let d = DAYS - 1; d >= 0; d--) {
+            const dayBaseMs = todayUtc.getTime() - d * 86_400_000;
+            for (let sIdx = 0; sIdx < 3; sIdx++) {
+              const tsMs = dayBaseMs + shiftLogOffsetsMin[sIdx] * 60_000;
+              if (tsMs >= cutoffMs) continue;
+              const shiftFactor = sIdx === 0 ? 1.0 : sIdx === 1 ? 0.96 : 0.91;
+              for (let mIdx = 0; mIdx < machines.length; mIdx++) {
+                const m = machines[mIdx];
+                const cap = Number(m.capacity_per_shift);
+                const r1 = hash(d + 1, sIdx + 1, mIdx + 1);
+                const r2 = hash(d + 97, sIdx + 3, mIdx + 7);
+                // Keep total output around 70%-86% of shift capacity so Performance stays realistic (< 98%) even after downtime
+                const util = (0.70 + r1 * 0.16) * shiftFactor;
+                const total = Math.max(1, Math.round(cap * util));
+                const scrapRate = isPharma ? (0.008 + r2 * 0.022) : (0.012 + r2 * 0.030);
+                const scrap = Math.max(0, Math.round(total * scrapRate));
+                const good = Math.max(1, total - scrap);
+                const wo = (seatWo && /^ST-SEAT/i.test(m.code))
+                  ? seatWo
+                  : (regularWos.length ? regularWos[(d + mIdx) % regularWos.length] : wos[0]);
+                woIds.push(wo.id);
+                machIds.push(m.id);
+                opIds.push(operatorId);
+                goods.push(good);
+                scraps.push(scrap);
+                timestamps.push(new Date(tsMs + mIdx * 1000).toISOString());
+              }
+            }
+          }
+
+          if (woIds.length) {
+            await this.pool.query(
+              `INSERT INTO production_logs (work_order_id, machine_id, operator_id, count_good, count_scrap, timestamp, evidence_verified, organization_id, plant_id)
+               SELECT u.wo_id, u.m_id, u.op_id, u.g, u.sc, u.ts, true, $7::uuid, $8::uuid
+                 FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::int[], $5::int[], $6::timestamptz[])
+                   AS u(wo_id, m_id, op_id, g, sc, ts)`,
+              [woIds, machIds, opIds, goods, scraps, timestamps, plant.organization_id, plant.id],
+            );
+            console.log(`✅ Seeded ${woIds.length} quarterly production logs for ${plant.code}`);
+          }
+        }
+
+        // 2. Downtime events (90 days, planned & unplanned)
+        const dtCheck = await this.pool.query(
+          `SELECT count(*)::int AS n FROM downtime_events d
+             JOIN machines m ON m.id = d.machine_id JOIN lines l ON l.id = m.line_id JOIN areas a ON a.id = l.area_id
+            WHERE a.plant_id = $1 AND d.started_at >= NOW() - INTERVAL '95 days'`,
+          [plant.id],
+        );
+        if (dtCheck.rows[0].n < 15) {
+          const pharmaReasons = [
+            { code: 'CIP/SIP Cleaning', planned: true, min: 55, max: 85, note: 'Scheduled vessel CIP/SIP sterilization cycle' },
+            { code: 'Batch Changeover', planned: true, min: 40, max: 60, note: 'Line clearance and solvent changeover between batches' },
+            { code: 'Solvent Transfer Pump Trip', planned: false, min: 30, max: 75, note: 'Transfer pump overload trip reset and seal check' },
+            { code: 'Agitator Seal Inspection', planned: false, min: 40, max: 95, note: 'Mechanical seal pressure drop investigated by maintenance' },
+            { code: 'Conductivity Probe Calibration', planned: false, min: 20, max: 45, note: 'Inline phase conductivity sensor drift recalibrated' },
+            { code: 'Jacket Temp Deviation', planned: false, min: 25, max: 65, note: 'Chilled glycol valve hunting corrected on jacket loop' },
+            { code: 'LIMS QA Hold', planned: false, min: 35, max: 80, note: 'Waiting for in-process assay clearance from QA lab' },
+          ];
+          const autoReasons = [
+            { code: 'Scheduled Setup/Changeover', planned: true, min: 35, max: 55, note: 'Fixture changeover and first-piece verification' },
+            { code: 'Preventive Maintenance', planned: true, min: 50, max: 80, note: 'Scheduled lubrication and safety interlock inspection' },
+            { code: 'Mechanical Breakdown', planned: false, min: 40, max: 110, note: 'Drive belt / bearing replacement by maintenance team' },
+            { code: 'Tool / Insert Wear', planned: false, min: 18, max: 45, note: 'Carbide insert indexing and offset re-zeroing' },
+            { code: 'Feeder Jam', planned: false, min: 15, max: 35, note: 'Bar/part feeder cleared and sensor realigned' },
+            { code: 'Material Shortage', planned: false, min: 25, max: 60, note: 'Waiting on warehouse tugger replenishment' },
+            { code: 'Hydraulic Pressure Drop', planned: false, min: 30, max: 70, note: 'Clamp pressure relief valve adjusted' },
+            { code: 'Sensor / PLC Fault', planned: false, min: 20, max: 50, note: 'Proximity switch fault cleared and verified' },
+          ];
+          const reasons = isPharma ? pharmaReasons : autoReasons;
+
+          const dtMach: string[] = [];
+          const dtReason: string[] = [];
+          const dtStart: string[] = [];
+          const dtEnd: string[] = [];
+          const dtPlanned: boolean[] = [];
+          const dtComments: string[] = [];
+          const dtRep: (string | null)[] = [];
+          const dtApp: (string | null)[] = [];
+
+          for (let d = DAYS - 1; d >= 0; d--) {
+            const dayBaseMs = todayUtc.getTime() - d * 86_400_000;
+            for (let mIdx = 0; mIdx < machines.length; mIdx++) {
+              const m = machines[mIdx];
+              // Planned event every ~3-4 days, unplanned event ~45% of days per machine
+              const rPlan = hash(d + 5, mIdx + 11, 1);
+              const rUnp = hash(d + 19, mIdx + 23, 2);
+              const picks: { shift: number; reasonIdx: number; offsetMin: number }[] = [];
+              if (rPlan < (isPharma ? 0.45 : 0.28)) {
+                const pReasons = reasons.map((r, i) => (r.planned ? i : -1)).filter((i) => i >= 0);
+                picks.push({ shift: 0, reasonIdx: pReasons[(d + mIdx) % pReasons.length], offsetMin: 60 });
+              }
+              if (rUnp < (isPharma ? 0.65 : 0.42)) {
+                const uReasons = reasons.map((r, i) => (!r.planned ? i : -1)).filter((i) => i >= 0);
+                const sh = (d + mIdx) % 2 === 0 ? 1 : 2;
+                const rPick = hash(d + 41, mIdx + 7, sh);
+                picks.push({ shift: sh, reasonIdx: uReasons[Math.floor(rPick * uReasons.length)], offsetMin: 90 + Math.floor(rPick * 180) });
+              }
+              for (const p of picks) {
+                const r = reasons[p.reasonIdx];
+                const durMin = Math.round(r.min + hash(d + 71, mIdx + 3, p.reasonIdx) * (r.max - r.min));
+                const sMs = dayBaseMs + (shiftStartOffsetsMin[p.shift] + p.offsetMin) * 60_000;
+                const eMs = sMs + durMin * 60_000;
+                if (eMs >= cutoffMs) continue;
+                dtMach.push(m.id);
+                dtReason.push(r.code);
+                dtStart.push(new Date(sMs).toISOString());
+                dtEnd.push(new Date(eMs).toISOString());
+                dtPlanned.push(r.planned);
+                dtComments.push(r.note);
+                dtRep.push(operatorId);
+                dtApp.push(d > 3 ? approverId : null);
+              }
+            }
+          }
+
+          if (dtMach.length) {
+            await this.pool.query(
+              `INSERT INTO downtime_events (machine_id, reason_code, started_at, ended_at, is_planned, comments, reported_by, approved_by)
+               SELECT * FROM unnest($1::uuid[], $2::text[], $3::timestamptz[], $4::timestamptz[], $5::boolean[], $6::text[], $7::uuid[], $8::uuid[])`,
+              [dtMach, dtReason, dtStart, dtEnd, dtPlanned, dtComments, dtRep, dtApp],
+            );
+            console.log(`✅ Seeded ${dtMach.length} quarterly downtime events for ${plant.code}`);
+          }
+        }
+      }
+    } catch (err: any) {
+      console.error('Error applying quarterly demo seed:', err?.message || err);
+    }
   }
 
   /** Additive schema for the PLC Connect page (connections, tags, audit). Idempotent. */
