@@ -666,9 +666,9 @@ export class InventoryController {
     }
 
     const unit = units[0];
-    // Dual signature counts as verified only when a second person authenticated with their own password.
-    let dualVerified = false;
-    if (body && body.inspectorPassword) { await this.verifyVerifier(inspectorUsername, body.inspectorPassword); dualVerified = true; }
+    // Dual signature requires a second person (verifier) to authenticate with their own password.
+    const verifier = await this.verifyVerifier(inspectorUsername, body?.inspectorPassword);
+    const dualVerified = true;
     const plantId = unit.plant_id || currentPlant();
     const orgId = unit.organization_id || currentAccess().organizationId;
 
@@ -685,8 +685,8 @@ export class InventoryController {
           [
             cleanSn, unit.work_order_id, operationNo, operationName, workCenter, machineId,
             comp.code, comp.name, comp.lot || comp.code, comp.supplierCode || '-', comp.supplierName || '-', comp.location || '-',
-            operatorUsername || '-', operatorSignature || '-',
-            inspectorUsername || '-', inspectorSignature || '-',
+            operatorUsername || currentAccess().username, operatorSignature || currentAccess().username,
+            verifier.username, inspectorSignature || verifier.username,
             inspectionText || '-', JSON.stringify(parameters || {}),
             plantId, orgId, dualVerified
           ]
@@ -695,7 +695,7 @@ export class InventoryController {
     }
 
     // Update serialized_units status & progress
-    const isFinalOp = Number(operationNo) >= 60;
+    const isFinalOp = Boolean(body?.isFinalStep) || Number(operationNo) >= 60;
     const nextOp = isFinalOp ? 60 : Number(operationNo) + 10;
     const newStatus = isFinalOp ? 'FINISHED_INVENTORY' : 'UNDER_ASSEMBLY';
     const newLocation = isFinalOp ? 'WH-FG-01 / STAGING' : `${unit.current_work_center || 'LINE-ASM-01'} / STATION-0${Math.floor(nextOp / 10)}`;
@@ -870,8 +870,8 @@ export class InventoryController {
   async getWorkOrderMetrics(@Param('id') id: string) {
     const wos = await this.dataSource.query(
       `SELECT id, wo_number, target_quantity, completed_quantity, scrap_quantity, status
-       FROM work_orders WHERE id = $1`,
-      [id]
+       FROM work_orders WHERE id = $1 AND plant_id = $2`,
+      [id, currentPlant()]
     );
     if (!wos || wos.length === 0) {
       throw new NotFoundException(`Work Order '${id}' not found`);
@@ -994,8 +994,8 @@ export class InventoryController {
     const { reason, notes, reportedBy } = body;
 
     const units = await this.dataSource.query(
-      `SELECT * FROM serialized_units WHERE UPPER(serial_number) = $1`,
-      [cleanSn]
+      `SELECT * FROM serialized_units WHERE UPPER(serial_number) = $1 AND plant_id = $2`,
+      [cleanSn, currentPlant()]
     );
     if (!units || units.length === 0) {
       throw new NotFoundException(`Unit '${cleanSn}' not found.`);
@@ -1006,10 +1006,10 @@ export class InventoryController {
       `UPDATE serialized_units
        SET status = 'REJECTED',
            warehouse_location = 'MRB-QUARANTINE-SCRAP',
-           metadata = metadata || $1,
+           metadata = COALESCE(metadata, '{}'::jsonb) || $1,
            updated_at = NOW()
        WHERE id = $2`,
-      [JSON.stringify({ scrapReason: reason || 'Quality Defect', scrapNotes: notes, scrappedBy: reportedBy || 'operator1' }), unit.id]
+      [JSON.stringify({ scrapReason: reason || 'Quality Defect', scrapNotes: notes, scrappedBy: currentAccess().username }), unit.id]
     );
 
     const countsResult = await this.dataSource.query(

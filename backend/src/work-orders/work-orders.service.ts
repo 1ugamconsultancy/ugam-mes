@@ -214,14 +214,35 @@ export class WorkOrdersService {
       quantity: b.quantity ?? null, uom: b.uom || '',
     })).filter((b: any) => b.componentCode);
 
+    const hasExplicitCodes = steps.some((s) => {
+      const text = `${s.instruction} ${s.verification}`.toUpperCase();
+      return bom.some((b: any) => text.includes(String(b.componentCode).toUpperCase()));
+    });
+    const STOP = new Set(['kit', 'specified', 'driver-side', 'driver', 'components', 'component', 'the', 'and', 'for', 'of']);
+    const stem = (w: string) => w.replace(/(ies|y|s)$/, '');
+    const matchByName = (scanClause: string, name: string) => {
+      const lower = scanClause.toLowerCase();
+      const cleanName = String(name || '').toLowerCase().trim();
+      if (!cleanName) return false;
+      if (lower.includes(cleanName)) return true;
+      const rawTokens = cleanName.replace(/[^a-z0-9-]+/g, ' ').split(/\s+/).filter((w) => w.length >= 3 && !STOP.has(w));
+      const withoutSeat = rawTokens.filter((w) => w !== 'seat');
+      const tokens = withoutSeat.length >= 2 || (withoutSeat.length === 1 && withoutSeat[0] !== 'cover') ? withoutSeat : rawTokens;
+      return tokens.length > 0 && tokens.every((w) => lower.includes(stem(w)));
+    };
+
     steps = steps.map((s) => {
       const text = `${s.instruction} ${s.verification}`.toUpperCase();
       const mach = byCode.get(s.machineCode);
+      const scanClause = String(s.instruction || '').split('.')[0];
+      const components = hasExplicitCodes
+        ? bom.filter((b: any) => text.includes(String(b.componentCode).toUpperCase()))
+        : (/scan/i.test(scanClause) ? bom.filter((b: any) => matchByName(scanClause, b.componentName)) : []);
       return {
         ...s,
         machineId: mach?.id || null,
         machineName: mach?.name || '',
-        components: bom.filter((b: any) => text.includes(String(b.componentCode).toUpperCase())),
+        components,
       };
     });
 
